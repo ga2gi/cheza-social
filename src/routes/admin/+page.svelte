@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { supabase } from '$lib/supabaseclient.js';
+  import { supabase } from '$lib/supabaseClient.js';
   import QRCode from 'qrcode';
 
   let loading = $state(true);

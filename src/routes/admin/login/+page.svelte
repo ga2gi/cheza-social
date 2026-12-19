@@ -2,7 +2,7 @@
 <script>
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { supabase } from '$lib/supabaseclient.js';
+  import { supabase } from '$lib/supabaseClient.js';
 
   let email = $state('');
   let password = $state('');

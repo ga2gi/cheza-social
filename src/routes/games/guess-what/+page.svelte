@@ -2,7 +2,7 @@
 <script>
   import { onDestroy } from "svelte";
   import { page } from "$app/state";
-  import { supabase } from "$lib/supabaseclient.js";
+  import { supabase } from "$lib/supabaseClient.js";
 
   const venueCode = page.url.searchParams.get("venue") || "";
 

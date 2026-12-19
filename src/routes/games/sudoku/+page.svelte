@@ -2,7 +2,7 @@
 <script>
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import { supabase } from '$lib/supabaseclient.js';
+  import { supabase } from '$lib/supabaseClient.js';
 
   const SIZE = 9;
   const BOX = 3;

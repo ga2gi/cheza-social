@@ -1,6 +1,6 @@
 <script>
   import { page } from '$app/state';
-  import { supabase } from '$lib/supabaseclient.js';
+  import { supabase } from '$lib/supabaseClient.js';
 
   const venueCode = $derived(
     page.url.searchParams.get('venue') || ''
