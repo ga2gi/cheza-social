@@ -1,192 +1,267 @@
+
 <script>
-  import "../app.css";
+  import '../app.css';
+  import { page } from '$app/state';
+
   let { children } = $props();
+  let isAdminRoute = $derived(page.url.pathname.startsWith('/admin'));
 </script>
 
-<div class="app-wrapper">
-  <nav class="navbar">
-    <a href="/" class="logo">FUTURE CAPSULE 📦</a>
-    <div class="nav-links">
-      <a href="/about" class="nav-link hide-small">About</a>
-      <a href="/check" class="nav-link">Status</a>
-      <a href="/create" class="nav-btn">New Letter +</a>
-    </div>
-  </nav>
+<svelte:head>
+  <title>Cheza Social — Digital Social Experiences</title>
+  <meta
+    name="description"
+    content="Discover games, conversations and interactive experiences designed to bring people together."
+  />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#F7F5F0" />
+</svelte:head>
 
-  <main class="content">
+<div class="site-shell">
+  {#if !isAdminRoute}
+    <header class="header">
+      <div class="header-inner">
+        <a href="/" class="logo" aria-label="Cheza Social home">
+          cheza<span>social.</span>
+        </a>
+
+        <nav class="desktop-nav" aria-label="Main navigation">
+          <a href="/#games">Explore games</a>
+          <a href="/#how-it-works">How it works</a>
+          <a href="/#about">About</a>
+        </nav>
+
+        <a href="/#games" class="header-button">
+          Start exploring <span>↗</span>
+        </a>
+      </div>
+    </header>
+  {/if}
+
+  <main>
     {@render children()}
   </main>
 
-  <footer class="footer">
-    <div class="footer-content">
-      <div class="footer-brand">
-        <p class="footer-logo">FUTURE CAPSULE 📦</p>
-        <p>A gift for the future that arrives right on time.</p>
+  {#if !isAdminRoute}
+    <footer class="footer" id="about">
+      <div class="container footer-main">
+        <div class="footer-brand">
+          <a href="/" class="footer-logo">
+            cheza<span>social.</span>
+          </a>
+          <p>Games, conversations and experiences worth sharing.</p>
+        </div>
+
+        <div class="footer-message">
+          <span class="eyebrow">THE CHEZA EXPERIENCE</span>
+          <p>Scan. Choose. Play.</p>
+        </div>
       </div>
-      
-      <div class="footer-links">
-        <p class="footer-label">Navigate</p>
-        <a href="/about">Our Story</a>
-        <a href="/terms">Privacy & Terms</a>
-        <a href="https://wa.me/254768438911" target="_blank">Support (WhatsApp)</a>
+
+      <div class="container footer-bottom">
+        <span>© 2026 Cheza Social</span>
+        <nav class="footer-links" aria-label="Legal links">
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Use</a>
+        </nav>
+        <span>Made for good times.</span>
       </div>
-    </div>
-    
-    <div class="footer-bottom">
-      <p>© 2026 Future Capsule. Sent with love from the past.</p>
-    </div>
-  </footer>
+    </footer>
+  {/if}
 </div>
 
 <style>
-  /* Base Layout */
-  .app-wrapper {
+  .site-shell {
     min-height: 100vh;
     display: flex;
     flex-direction: column;
-    overflow-x: hidden; /* Prevents horizontal scroll on small screens */
   }
 
-  /* Navbar Styling */
-  .navbar {
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(247, 245, 240, 0.96);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-inner {
+    width: min(1120px, calc(100% - 40px));
+    height: 76px;
+    margin: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 25px;
+  }
+
+  .logo,
+  .footer-logo {
+    color: var(--ink);
+    font-size: 27px;
+    font-weight: 700;
+    letter-spacing: -1.8px;
+    white-space: nowrap;
+    text-decoration: none;
+  }
+
+  .logo span,
+  .footer-logo span {
+    color: var(--olive);
+    font-weight: 400;
+  }
+
+  .desktop-nav {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+  }
+
+  .desktop-nav a {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    text-decoration: none;
+    transition: color 0.2s ease;
+  }
+
+  .desktop-nav a:hover {
+    color: var(--olive);
+  }
+
+  .header-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 13px 18px;
+    background: var(--ink);
+    color: white;
+    border: 1px solid var(--ink);
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: all 0.2s ease;
+  }
+
+  .header-button:hover {
+    background: var(--olive);
+    border-color: var(--olive);
+    transform: translateY(-2px);
+  }
+
+  .header-button span {
+    font-size: 15px;
+  }
+
+  main {
+    flex: 1;
+    width: 100%;
+  }
+
+  .footer {
+    border-top: 1px solid var(--border);
+    padding: 42px 0 20px;
+    background: var(--background);
+  }
+
+  .footer-main {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 20px 5%;
-    background: white;
-    border-bottom: 4px solid black;
-    position: sticky;
-    top: 0;
-    z-index: 1000;
+    gap: 25px;
+    padding-bottom: 32px;
   }
 
-  .logo {
-    font-weight: 900;
-    font-size: 1.4rem;
-    text-decoration: none;
-    color: black;
-    letter-spacing: -1px;
-    flex-shrink: 0;
+  .footer-logo {
+    font-size: 23px;
   }
 
-  .nav-links {
+  .footer-brand p {
+    color: var(--muted);
+    font-size: 12px;
+    margin: 9px 0 0;
+  }
+
+  .footer-message {
+    text-align: right;
+  }
+
+  .footer-message p {
+    font-family: 'Playfair Display', serif;
+    color: var(--ink);
+    font-size: 21px;
+    margin: 8px 0 0;
+  }
+
+  .footer-bottom {
+    border-top: 1px solid var(--border);
+    padding-top: 17px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 15px;
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  .footer-links {
     display: flex;
     align-items: center;
     gap: 20px;
   }
 
-  .nav-link {
-    text-decoration: none;
-    color: black;
-    font-weight: 700;
-    font-size: 0.95rem;
-  }
-
-  .nav-btn {
-    background: #2563eb;
-    color: white !important;
-    padding: 10px 18px;
-    border-radius: 12px;
-    border: 3px solid black;
-    font-weight: 800;
-    text-decoration: none;
-    white-space: nowrap;
-    box-shadow: 3px 3px 0px black;
-    font-size: 0.9rem;
-  }
-
-  .content {
-    flex: 1;
-    width: 100%;
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 20px;
-  }
-
-  /* Footer Styling */
-  .footer {
-    background: #f8fafc;
-    border-top: 4px solid black;
-    padding: 60px 5% 40px 5%;
-    margin-top: auto;
-  }
-
-  .footer-content {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 40px;
-    margin-bottom: 40px;
-  }
-
-  .footer-brand {
-    max-width: 300px;
-  }
-
-  .footer-logo {
-    font-weight: 900;
-    font-size: 1.2rem;
-    margin-bottom: 10px;
-  }
-
-  .footer-links {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .footer-label {
-    font-weight: 900;
-    text-transform: uppercase;
-    font-size: 0.75rem;
-    letter-spacing: 1px;
-    color: #64748b;
-    margin-bottom: 5px;
-  }
-
   .footer-links a {
-    color: black;
+    color: var(--muted);
     text-decoration: none;
-    font-weight: 600;
-    font-size: 0.9rem;
+    transition: color 0.2s ease;
   }
 
-  .footer-bottom {
-    text-align: center;
-    border-top: 2px solid #e2e8f0;
-    padding-top: 30px;
-    font-size: 0.85rem;
-    color: #64748b;
+  .footer-links a:hover {
+    color: var(--olive);
   }
 
-  /* Responsive Adjustments */
-  @media (max-width: 768px) {
-    .navbar {
-      padding: 15px 5%;
+  @media (max-width: 700px) {
+    .header-inner {
+      width: calc(100% - 32px);
+      height: 68px;
     }
-    
+
     .logo {
-      font-size: 1.1rem;
+      font-size: 24px;
     }
 
-    .nav-links {
-      gap: 12px;
+    .desktop-nav {
+      display: none;
     }
 
-    .hide-small {
-      display: none; /* Hides "About" from header on small mobile to save space */
+    .header-button {
+      padding: 11px 13px;
+      gap: 10px;
+      font-size: 10px;
     }
 
-    .nav-btn {
-      padding: 8px 12px;
-      font-size: 0.8rem;
-    }
-
-    .footer-content {
+    .footer-main {
+      align-items: flex-start;
       flex-direction: column;
-      text-align: center;
-      align-items: center;
+    }
+
+    .footer-message {
+      text-align: left;
+    }
+
+    .footer-bottom {
+      font-size: 9px;
+      align-items: flex-start;
+    }
+
+    .footer-links {
+      width: 100%;
+      order: 3;
+      padding-top: 5px;
     }
   }
 </style>
