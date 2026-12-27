@@ -6,16 +6,34 @@
     page.url.searchParams.get('venue') || ''
   );
 
+  let sessionToken = $derived(
+    page.url.searchParams.get('session') || ''
+  );
+
   function gameHref(game) {
-    if (!venueCode) return game.href;
+    const params = new URLSearchParams();
+
+    if (venueCode) {
+      params.set('venue', venueCode);
+    }
+
+    if (sessionToken) {
+      params.set('session', sessionToken);
+    }
+
+    const query = params.toString();
+
+    if (!query) return game.href;
 
     const separator = game.href.includes('?') ? '&' : '?';
-    return `${game.href}${separator}venue=${encodeURIComponent(venueCode)}`;
+
+    return `${game.href}${separator}${query}`;
   }
 
   const games = [
     {
       id: 'murder-mystery',
+      occasions: ['Date Night', "Friends' Night", 'Group Fun'],
       number: '01',
       name: 'Murder Mystery',
       description: 'Follow the clues, question the suspects and uncover the truth. Can you solve the case?',
@@ -27,6 +45,7 @@
     },
     {
       id: 'trivia',
+      occasions: ["Friends' Night", 'Group Fun', 'Brain Break'],
       number: '02',
       name: 'Trivia',
       description: 'From everyday knowledge to unexpected facts. Put your knowledge to the test.',
@@ -38,6 +57,7 @@
     },
     {
       id: 'guess-what',
+      occasions: ["Friends' Night", 'Group Fun'],
       number: '03',
       name: 'Guess What?',
       description: 'Describe the prompt or act it out. Get everyone guessing and keep the fun going.',
@@ -49,6 +69,7 @@
     },
     {
       id: 'between-us',
+      occasions: ['Date Night', "Friends' Night"],
       number: '04',
       name: 'Between Us',
       description: 'Playful questions and unexpected conversations for two.',
@@ -60,6 +81,7 @@
     },
     {
       id: 'sudoku',
+      occasions: ['Brain Break'],
       number: '05',
       name: 'Sudoku',
       description: 'A little brain break. Solve the grid, one number at a time.',
@@ -71,6 +93,7 @@
     },
     {
       id: 'word-scramble',
+      occasions: ["Friends' Night", 'Group Fun', 'Brain Break'],
       number: '06',
       name: 'Word Scramble',
       description: 'Unscramble the letters, beat the clock and see how many words you can solve.',
@@ -81,6 +104,24 @@
       external: false
     }
   ];
+
+  const categories = [
+    'All Games',
+    'Date Night',
+    "Friends' Night",
+    'Group Fun',
+    'Brain Break'
+  ];
+
+  let activeCategory = $state('All Games');
+
+  const visibleGames = $derived(
+    activeCategory === 'All Games'
+      ? games
+      : games.filter((game) =>
+          game.occasions.includes(activeCategory)
+        )
+  );
 </script>
 
 <svelte:head>
@@ -190,8 +231,21 @@
       </p>
     </div>
 
+    <div class="category-filters" aria-label="Filter games by occasion">
+      {#each categories as category}
+        <button
+          type="button"
+          class:active={activeCategory === category}
+          aria-pressed={activeCategory === category}
+          onclick={() => (activeCategory = category)}
+        >
+          {category}
+        </button>
+      {/each}
+    </div>
+
     <div class="games-grid">
-      {#each games as game}
+      {#each visibleGames as game (game.id)}
         <a
           href={gameHref(game)}
           class="game-card"
@@ -630,6 +684,43 @@
     font-size: 12px;
     line-height: 1.8;
     text-align: right;
+  }
+
+  .category-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 0 0 34px;
+  }
+
+  .category-filters button {
+    appearance: none;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    padding: 11px 17px;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .category-filters button:hover {
+    border-color: var(--olive);
+    color: var(--ink);
+  }
+
+  .category-filters button.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+  }
+
+  .category-filters button:focus-visible {
+    outline: 3px solid var(--terracotta);
+    outline-offset: 3px;
   }
 
   .games-grid {
@@ -1159,6 +1250,18 @@
     .section-heading > p {
       text-align: left;
       margin-top: 13px;
+    }
+
+    .category-filters {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding: 2px 2px 10px;
+      margin-right: -2px;
+      scrollbar-width: thin;
+    }
+
+    .category-filters button {
+      flex: 0 0 auto;
     }
 
     .games-grid {

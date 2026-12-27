@@ -1,11 +1,83 @@
-
 <script>
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { supabase } from '$lib/supabaseClient.js';
 
   const venueCode = page.url.searchParams.get('venue') || '';
+  const sessionToken = page.url.searchParams.get('session') || '';
+  const demoMode = page.url.searchParams.get('demo') === '1';
+
+  // ── SESSION GATE (additive only; existing flow untouched) ──
+  // Plain `let` — this file is in legacy (non-runes) mode because the
+  // existing component uses `$:` reactive statements.
+  let sessionChecked = false;
+  let sessionValid = false;
+  let sessionError = '';
+
+  function sessionReasonMessage(reason) {
+    switch (reason) {
+      case 'session_not_found':
+      case 'session_expired':
+        return 'Your play session has ended. Please scan the venue QR code again to keep playing.';
+      case 'suspended':
+        return 'Cheza Social is temporarily unavailable at this venue. Please speak to the team.';
+      case 'not_activated':
+        return 'Cheza Social has not been activated at this venue yet.';
+      case 'expired':
+        return "This venue's Cheza Social subscription has expired. Please speak to the team.";
+      default:
+        return 'We could not verify your play session. Please scan the venue QR code again.';
+    }
+  }
+
+  async function checkSession() {
+    sessionChecked = false;
+    sessionValid = false;
+    sessionError = '';
+
+    // Demo mode: skip validation entirely
+    if (demoMode) {
+      sessionValid = true;
+      sessionChecked = true;
+      return;
+    }
+
+    if (!sessionToken) {
+      sessionError = 'Please scan the venue QR code to start a play session.';
+      sessionChecked = true;
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase.rpc(
+        'cs_validate_player_session',
+        { p_session_token: sessionToken }
+      );
+
+      if (error) {
+        console.error('Session validation error:', error);
+        sessionError = 'We could not verify your play session. Please scan the venue QR code again.';
+        sessionChecked = true;
+        return;
+      }
+
+      if (!data?.valid) {
+        sessionError = sessionReasonMessage(data?.reason);
+        sessionChecked = true;
+        return;
+      }
+
+      sessionValid = true;
+      sessionChecked = true;
+    } catch (err) {
+      console.error('Unexpected session validation error:', err);
+      sessionError = 'We could not verify your play session. Please scan the venue QR code again.';
+      sessionChecked = true;
+    }
+  }
 
   async function recordBetweenUsStart() {
+    if (demoMode) return;
     if (!venueCode) return;
 
     const { error } = await supabase.rpc('cs_record_game_start', {
@@ -19,6 +91,44 @@
   }
 
   const categories = [
+    {
+      id: 'first-date',
+      name: 'First Date',
+      description: 'Light, curious questions for the early days — get to know each other without the awkwardness.',
+      icon: '✿',
+      questions: [
+        'What made you smile today?',
+        'What is something you are really excited about right now?',
+        'What is the best meal you have had recently?',
+        'What is one thing you could talk about for hours?',
+        'What is a place you have been meaning to try in town?',
+        'What is something you are weirdly passionate about?',
+        'What is your idea of a perfect first date?',
+        'What is one thing you wish more people would ask you?',
+        'What is a small thing someone can do that instantly makes you like them?',
+        'What is your favourite way to spend a lazy afternoon?',
+        'What is a song you have had on repeat lately?',
+        'What is a hobby you would love to pick up?',
+        'What is something you have always wanted to learn?',
+        'What is the most spontaneous thing you have done recently?',
+        'What is your go-to karaoke song?',
+        'What is a small win you are proud of this week?',
+        'What is your favourite kind of evening — quiet, busy, or somewhere in between?',
+        'What is one thing you have changed your mind about recently?',
+        'What is a skill you think everyone should have?',
+        'What is something you are looking forward to in the next few months?',
+        'What is the best piece of advice you have ever received?',
+        'What is a film or show you would recommend without hesitation?',
+        'What is something you would do if you were not afraid?',
+        'What is one thing that always makes you laugh?',
+        'What is your favourite thing about your hometown?',
+        'What is a project you are working on right now?',
+        'What is a smell that instantly makes you happy?',
+        'What is one thing you wish you had more time for?',
+        'What is something you are proud of that you rarely mention?',
+        'What is a compliment you have never forgotten?'
+      ]
+    },
     {
       id: 'getting-to-know-you',
       name: 'Getting to Know You',
@@ -44,7 +154,17 @@
         'What is your favourite season of the year?',
         'What is something you are surprisingly good at?',
         'What is your favourite kind of weather?',
-        'What is one thing on your bucket list?'
+        'What is one thing on your bucket list?',
+        'What is something that always makes you laugh?',
+        'What is your favourite way to spend time with people you love?',
+        'What is a habit you have that you want to change?',
+        'What is one thing you have learned about yourself recently?',
+        'What is a gift you have given that you were proud of?',
+        'What is something you think you are good at but are shy to admit?',
+        'What is a thing you would happily save up for?',
+        'What is your favourite childhood game?',
+        'What is one place that feels like home to you?',
+        'What is a thing you want your future self to remember about today?'
       ]
     },
     {
@@ -72,7 +192,19 @@
         'What is my favourite type of restaurant?',
         'What makes me feel appreciated?',
         'What is one thing I am currently working towards?',
-        'What is my ideal way to spend a Sunday?'
+        'What is my ideal way to spend a Sunday?',
+        'What is the first thing I notice about a person?',
+        'What is a compliment I would love to hear more often?',
+        'What is one thing that always makes me laugh?',
+        'What is a drink I would order at a bar?',
+        'What is a place I would love to take you to?',
+        'What is a movie I would rewatch?',
+        'What is one thing I could never do, no matter how much you dared me?',
+        'What is the best gift I have ever received?',
+        'What is one hobby I would pick up if I had the time?',
+        'What is my favourite thing about you?',
+        'What is my idea of a perfect date with you?',
+        'What is a small thing you do that I love?'
       ]
     },
     {
@@ -100,7 +232,19 @@
         'Would you rather take photos or collect souvenirs?',
         'Would you rather have a quiet celebration or a big party?',
         'Would you rather spend money on experiences or things?',
-        'Would you rather plan every detail or see where the day goes?'
+        'Would you rather plan every detail or see where the day goes?',
+        'Would you rather hold hands in public or keep it private?',
+        'Would you rather get a surprise kiss on the cheek or a long hug?',
+        'Would you rather dance in the rain or stargaze on a rooftop?',
+        'Would you rather have a partner who is an amazing cook or an amazing dancer?',
+        'Would you rather have a partner who plans every surprise or one who is full of surprises?',
+        'Would you rather be the first to say "I love you" or the first to hear it?',
+        'Would you rather cuddle on the couch or go out for drinks?',
+        'Would you rather get flowers or chocolates?',
+        'Would you rather have a slow morning with them or a busy day with them?',
+        'Would you rather have a secret admirer or a bold flirt?',
+        'Would you rather kiss in the rain or on a rooftop?',
+        'Would you rather be serenaded or told a poem?'
       ]
     },
     {
@@ -128,7 +272,19 @@
         'What is one value you would never compromise?',
         'What does being supported look like to you?',
         'What is something you want to experience at least once?',
-        'What is one thing you wish more people understood?'
+        'What is one thing you wish more people understood?',
+        'What is a fear you want to work through?',
+        'What does love look like in everyday life for you?',
+        'What is a relationship lesson you learned the hard way?',
+        'What is a small thing someone does that makes you feel safe?',
+        'What is a memory that still makes you smile?',
+        'What is something you want to be better at?',
+        'What is a truth you have been avoiding?',
+        'When do you feel most yourself?',
+        'What is one thing you have learned from past relationships?',
+        'What is a boundary that matters most to you?',
+        'What do you need more of in your life right now?',
+        'What is something you are ready to let go of?'
       ]
     },
     {
@@ -156,7 +312,68 @@
         'What is one little tradition we should start?',
         'What three words describe our dynamic?',
         'What would you choose for our next date?',
-        'What is something new you would like us to experience together?'
+        'What is something new you would like us to experience together?',
+        'What is the cheesiest thing you would do for me?',
+        'What is a couple activity you have always wanted to try?',
+        'What is the most romantic thing anyone has ever done for you?',
+        'What is a date you would plan if money were no object?',
+        'What is your favourite kind of kiss?',
+        'What is something I do that you find cute?',
+        'What is a compliment you would love to hear from me?',
+        'What is a fun challenge we should try together?',
+        'What is a song you would love to slow dance to with me?',
+        'What is a thing you would do if you were sure I would say yes?',
+        'What would you pick for a couples bucket list?',
+        'What is the most attractive thing about me?'
+      ]
+    },
+    {
+      id: 'spicy-18',
+      name: 'Spicy & Juicy',
+      description: 'Bold, flirty and a little suggestive. 18+ only — play at your own comfort.',
+      icon: '🌶',
+      spicy: true,
+      questions: [
+        'What is the most attractive thing someone can do without saying a word?',
+        'What is a small gesture that makes you melt?',
+        'What is your idea of a perfect kiss?',
+        'What is something you find unexpectedly sexy?',
+        'What is a line that actually worked on you?',
+        'What is the boldest thing you have ever done for love?',
+        'What is your favourite kind of compliment to receive?',
+        'What is a scent that instantly does something for you?',
+        'What is a look that makes you weak?',
+        'What is the most romantic thing you have ever done?',
+        'What is something you would like more of in a relationship?',
+        'What is your love language, and why?',
+        'What is something that makes you feel desired?',
+        'What is a memory that still makes you blush?',
+        'What is the most daring thing you have ever done on a date?',
+        'What is a fantasy date you would love to live out?',
+        'What is something you find irresistible in a partner?',
+        'What is a compliment that always gets you?',
+        'What is the sexiest thing a partner has ever done for you?',
+        'What is a touch that instantly relaxes you?',
+        'What is a moment you felt most wanted?',
+        'What is a thing you find romantic but secretly very sexy?',
+        'What is something you would like to try together one day?',
+        'What is a thing you would do if you were sure no one would find out?',
+        'What is the most flirtatious thing you have ever said?',
+        'What is a thing you find way more attractive than you should?',
+        'What is a part of your personality that comes out when you are attracted to someone?',
+        'What is something that makes you feel confident?',
+        'What is a thing you want your partner to know without saying it?',
+        'What is a kiss that you still remember?',
+        'What is the boldest thing you would do if the night was perfect?',
+        'What is a thing you would like to hear more often?',
+        'What is a thing that makes you feel appreciated in a romantic way?',
+        'What is a thing you would love to do on a date but have been too shy to ask?',
+        'What is a place you would love to sneak away to with someone?',
+        'What is a rule you would break for the right person?',
+        'What is something that makes you feel powerful?',
+        'What is a thing that makes you feel beautiful or handsome?',
+        'What is the most flirtatious thing you have ever done?',
+        'What is a thing you would do if you were the boldest version of yourself?'
       ]
     }
   ];
@@ -174,6 +391,7 @@
   let actualAnswer = '';
   let answers = [];
   let showExitConfirm = false;
+  let showSpicyConfirm = false;
 
   $: currentQuestion = questions[questionIndex];
   $: progress = questions.length
@@ -190,6 +408,16 @@
   }
 
   function startGame() {
+    // 18+ confirmation gate for the spicy category only.
+    if (selectedCategory.spicy) {
+      showSpicyConfirm = true;
+      return;
+    }
+    actuallyStartGame();
+  }
+
+  function actuallyStartGame() {
+    showSpicyConfirm = false;
     questions = shuffle(selectedCategory.questions).slice(0, questionCount);
     questionIndex = 0;
     playerOneAnswer = '';
@@ -296,6 +524,10 @@
       submitSecondAnswer();
     }
   }
+
+  onMount(() => {
+    checkSession();
+  });
 </script>
 
 <svelte:head>
@@ -304,228 +536,278 @@
 </svelte:head>
 
 <div class="game-shell">
-  <div class="game-top">
-    <a href="/" class="back-link">← Cheza Social</a>
-    {#if stage !== 'setup' && stage !== 'finished'}
-      <button class="exit-link" onclick={() => showExitConfirm = true}>Exit game</button>
+  {#if !sessionChecked}
+    <section class="session-gate">
+      <div class="gate-spinner"></div>
+      <p>Checking your play session…</p>
+    </section>
+
+  {:else if !sessionValid}
+    <section class="session-gate">
+      <div class="gate-icon">!</div>
+      <div class="eyebrow">CHEZA SOCIAL ACCESS</div>
+      <h1>You can't play <em>just yet.</em></h1>
+      <p class="gate-copy">{sessionError}</p>
+      <button class="gate-button" onclick={() => window.location.reload()}>
+        Try again
+      </button>
+      <p class="gate-hint">
+        Tip: scan the venue QR code again to start a fresh play session.
+      </p>
+    </section>
+
+  {:else}
+    {#if demoMode}
+      <div class="demo-banner">
+        <strong>DEMO</strong> — this is what your guests see.
+        <a href="https://chezasocial.github.io/cheza-social-site/#pricing" target="_blank" rel="noopener noreferrer">Add this to your venue ↗</a>
+      </div>
     {/if}
-  </div>
 
-  {#if stage === 'setup'}
-    <section class="intro">
-      <p class="eyebrow">A GAME FOR TWO</p>
-      <h1>Between <span>Us.</span></h1>
-      <p class="intro-copy">A little game to get closer, share a laugh and discover something new about each other.</p>
-    </section>
-
-    <section class="setup-section">
-      <div class="section-heading">
-        <span class="step-number">01</span>
-        <div>
-          <h2>Choose your conversation</h2>
-          <p>Pick the mood for your time together.</p>
-        </div>
-      </div>
-
-      <div class="category-grid">
-        {#each categories as category}
-          <button
-            class:active={selectedCategory.id === category.id}
-            class="category-card"
-            onclick={() => chooseCategory(category)}
-          >
-            <span class="category-icon">{category.icon}</span>
-            <span class="category-name">{category.name}</span>
-            <span class="category-description">{category.description}</span>
-            <span class="category-check">{selectedCategory.id === category.id ? '✓' : '+'}</span>
-          </button>
-        {/each}
-      </div>
-    </section>
-
-    <section class="setup-section length-section">
-      <div class="section-heading">
-        <span class="step-number">02</span>
-        <div>
-          <h2>How long are we playing?</h2>
-          <p>Choose how many questions you want.</p>
-        </div>
-      </div>
-
-      <div class="length-options">
-        {#each [5, 10, 20] as count}
-          <button
-            class:active={questionCount === count}
-            class="length-option"
-            onclick={() => questionCount = count}
-          >
-            <strong>{count}</strong>
-            <span>Questions</span>
-          </button>
-        {/each}
-      </div>
-    </section>
-
-    <div class="selected-summary">
-      <div>
-        <span class="summary-label">YOUR SESSION</span>
-        <strong>{selectedCategory.name}</strong>
-        <p>{questionCount} questions · 2 players · 1 phone</p>
-      </div>
-      <button class="primary-button" onclick={startGame}>Let's play <span>→</span></button>
+    <div class="game-top">
+      <a href="/" class="back-link">← Cheza Social</a>
+      {#if stage !== 'setup' && stage !== 'finished'}
+        <button class="exit-link" onclick={() => showExitConfirm = true}>Exit game</button>
+      {/if}
     </div>
 
-    <p class="setup-note">No scores. No pressure. Just the two of you.</p>
+    {#if stage === 'setup'}
+      <section class="intro">
+        <p class="eyebrow">A GAME FOR TWO</p>
+        <h1>Between <span>Us.</span></h1>
+        <p class="intro-copy">A little game to get closer, share a laugh and discover something new about each other.</p>
+      </section>
 
-  {:else if stage === 'player-one' || stage === 'player-two'}
-    <div class="play-header">
-      <div>
-        <p class="eyebrow">{selectedCategory.name}</p>
-        <h1>Question <span>{questionIndex + 1}</span> of {questions.length}</h1>
-      </div>
-      <div class="progress-count">{questionIndex + 1}/{questions.length}</div>
-    </div>
-
-    <div class="progress-track"><div class="progress-fill" style={`width: ${progress}%`}></div></div>
-
-    <section class="question-area">
-      <div class="turn-label">
-        <span class="turn-dot"></span>
-        PLAYER {stage === 'player-one' ? 'ONE' : 'TWO'}'S TURN
-      </div>
-      <h2>{currentQuestion}</h2>
-
-      {#if isWouldYouRather()}
-        <p class="answer-hint">Choose the option you would prefer.</p>
-        <div class="choice-options">
-          <button class:chosen={currentAnswer === 'A'} onclick={() => currentAnswer = 'A'}>
-            <span>A</span>
-            <strong>{currentQuestion.split(' or ')[0].replace('Would you rather ', '')}</strong>
-          </button>
-          <button class:chosen={currentAnswer === 'B'} onclick={() => currentAnswer = 'B'}>
-            <span>B</span>
-            <strong>{currentQuestion.split(' or ')[1]?.replace('?', '')}</strong>
-          </button>
-        </div>
-      {:else}
-        {#if isHowWell() && stage === 'player-one'}
-          <p class="answer-hint">Player One: guess what Player Two would say.</p>
-        {:else if isHowWell() && stage === 'player-two'}
-          <p class="answer-hint">Player Two: enter your actual answer. Keep it private!</p>
-        {:else}
-          <p class="answer-hint">Share your answer below. Be as brief or detailed as you like.</p>
-        {/if}
-        <textarea
-          bind:value={currentAnswer}
-          placeholder={isHowWell() && stage === 'player-one' ? 'Your guess...' : 'Type your answer here...'}
-          rows="4"
-        ></textarea>
-      {/if}
-
-      <button class="primary-button submit-button" disabled={!currentAnswer.trim()} onclick={stage === 'player-one' ? submitFirst : submitSecond}>
-        Submit answer <span>→</span>
-      </button>
-    </section>
-
-    <p class="privacy-note">♡ Your answer stays hidden until both players have answered.</p>
-
-  {:else if stage === 'handoff-two'}
-    <section class="handoff-screen">
-      <div class="handoff-icon">↗</div>
-      <p class="eyebrow">PASS THE PHONE</p>
-      <h1>Player Two,<br /><span>you're up.</span></h1>
-      <p>Player One has answered. Take the phone and answer the same question without looking at their response.</p>
-      <div class="handoff-question">
-        <span>YOUR QUESTION</span>
-        <strong>{currentQuestion}</strong>
-      </div>
-      <button class="primary-button" onclick={() => stage = 'player-two'}>I'm ready <span>→</span></button>
-    </section>
-
-  {:else if stage === 'reveal'}
-    <section class="reveal-screen">
-      <p class="eyebrow">THE REVEAL</p>
-      <h1>Let's see <span>what you said.</span></h1>
-      <p class="reveal-question">{currentQuestion}</p>
-
-      <div class="answer-comparison">
-        <div class="answer-card">
-          <span>PLAYER ONE</span>
-          <p>{playerOneAnswer}</p>
-        </div>
-        <div class="answer-card">
-          <span>PLAYER TWO</span>
-          <p>{playerTwoAnswer}</p>
-        </div>
-      </div>
-
-      {#if isWouldYouRather()}
-        <div class="match-message">
-          {#if playerOneAnswer === playerTwoAnswer}
-            <strong>You're on the same page!</strong>
-            <p>You both chose option {playerOneAnswer}.</p>
-          {:else}
-            <strong>Different choices!</strong>
-            <p>That's what makes the conversation interesting.</p>
-          {/if}
-        </div>
-      {:else if isHowWell()}
-        <div class="match-message">
-          <strong>How close was the guess?</strong>
-          <p>Player One guessed Player Two's answer. Talk about how close you got!</p>
-        </div>
-      {:else}
-        <div class="match-message">
-          <strong>Two perspectives, one conversation.</strong>
-          <p>Take a moment to talk about your answers before moving on.</p>
-        </div>
-      {/if}
-
-      <button class="primary-button next-button" onclick={nextQuestion}>
-        {questionIndex + 1 === questions.length ? 'See your session' : 'Next question'} <span>→</span>
-      </button>
-    </section>
-
-  {:else if stage === 'finished'}
-    <section class="finished-screen">
-      <div class="finish-icon">♡</div>
-      <p class="eyebrow">THAT'S BETWEEN YOU</p>
-      <h1>Good conversations<br /><span>make good memories.</span></h1>
-      <p class="finish-copy">You made it through {answers.length} questions together. Hopefully you learned something new, laughed a little, or started a conversation worth continuing.</p>
-
-      <div class="finish-summary">
-        <div><strong>{answers.length}</strong><span>Questions</span></div>
-        <div><strong>2</strong><span>Players</span></div>
-        <div><strong>{selectedCategory.name}</strong><span>Category</span></div>
-      </div>
-
-      <div class="recap-list">
-        <h3>Your conversation recap</h3>
-        {#each answers as answer, i}
-          <div class="recap-item">
-            <span>{String(i + 1).padStart(2, '0')}</span>
-            <p>{answer.question}</p>
+      <section class="setup-section">
+        <div class="section-heading">
+          <span class="step-number">01</span>
+          <div>
+            <h2>Choose your conversation</h2>
+            <p>Pick the mood for your time together.</p>
           </div>
-        {/each}
+        </div>
+
+        <div class="category-grid">
+          {#each categories as category}
+            <button
+              class:active={selectedCategory.id === category.id}
+              class="category-card"
+              onclick={() => chooseCategory(category)}
+            >
+              <span class="category-icon">{category.icon}</span>
+              {#if category.spicy}
+                <span class="spicy-badge">18+</span>
+              {/if}
+              <span class="category-name">{category.name}</span>
+              <span class="category-description">{category.description}</span>
+              <span class="category-check">{selectedCategory.id === category.id ? '✓' : '+'}</span>
+            </button>
+          {/each}
+        </div>
+      </section>
+
+      <section class="setup-section length-section">
+        <div class="section-heading">
+          <span class="step-number">02</span>
+          <div>
+            <h2>How long are we playing?</h2>
+            <p>Choose how many questions you want.</p>
+          </div>
+        </div>
+
+        <div class="length-options">
+          {#each [5, 10, 20] as count}
+            <button
+              class:active={questionCount === count}
+              class="length-option"
+              onclick={() => questionCount = count}
+            >
+              <strong>{count}</strong>
+              <span>Questions</span>
+            </button>
+          {/each}
+        </div>
+      </section>
+
+      <div class="selected-summary">
+        <div>
+          <span class="summary-label">YOUR SESSION</span>
+          <strong>{selectedCategory.name}{#if selectedCategory.spicy} <span class="summary-spicy">18+</span>{/if}</strong>
+          <p>{questionCount} questions · 2 players · 1 phone</p>
+        </div>
+        <button class="primary-button" onclick={startGame}>Let's play <span>→</span></button>
       </div>
 
-      <button class="primary-button" onclick={startGame}>Play another round <span>↻</span></button>
-      <button class="secondary-button" onclick={restart}>Back to game setup</button>
-    </section>
-  {/if}
+      <p class="setup-note">No scores. No pressure. Just the two of you.</p>
 
-  {#if showExitConfirm}
-    <div class="modal-backdrop">
-      <div class="exit-modal">
-        <p class="eyebrow">LEAVE GAME?</p>
-        <h2>End this session?</h2>
-        <p>Your current progress will be lost.</p>
-        <div class="modal-actions">
-          <button class="secondary-button" onclick={() => showExitConfirm = false}>Keep playing</button>
-          <button class="primary-button" onclick={() => { showExitConfirm = false; restart(); }}>Exit game</button>
+    {:else if stage === 'player-one' || stage === 'player-two'}
+      <div class="play-header">
+        <div>
+          <p class="eyebrow">{selectedCategory.name}{#if selectedCategory.spicy} · 18+{/if}</p>
+          <h1>Question <span>{questionIndex + 1}</span> of {questions.length}</h1>
+        </div>
+        <div class="progress-count">{questionIndex + 1}/{questions.length}</div>
+      </div>
+
+      <div class="progress-track"><div class="progress-fill" style={`width: ${progress}%`}></div></div>
+
+      <section class="question-area">
+        <div class="turn-label">
+          <span class="turn-dot"></span>
+          PLAYER {stage === 'player-one' ? 'ONE' : 'TWO'}'S TURN
+        </div>
+        <h2>{currentQuestion}</h2>
+
+        {#if isWouldYouRather()}
+          <p class="answer-hint">Choose the option you would prefer.</p>
+          <div class="choice-options">
+            <button class:chosen={currentAnswer === 'A'} onclick={() => currentAnswer = 'A'}>
+              <span>A</span>
+              <strong>{currentQuestion.split(' or ')[0].replace('Would you rather ', '')}</strong>
+            </button>
+            <button class:chosen={currentAnswer === 'B'} onclick={() => currentAnswer = 'B'}>
+              <span>B</span>
+              <strong>{currentQuestion.split(' or ')[1]?.replace('?', '')}</strong>
+            </button>
+          </div>
+        {:else}
+          {#if isHowWell() && stage === 'player-one'}
+            <p class="answer-hint">Player One: guess what Player Two would say.</p>
+          {:else if isHowWell() && stage === 'player-two'}
+            <p class="answer-hint">Player Two: enter your actual answer. Keep it private!</p>
+          {:else}
+            <p class="answer-hint">Share your answer below. Be as brief or detailed as you like.</p>
+          {/if}
+          <textarea
+            bind:value={currentAnswer}
+            placeholder={isHowWell() && stage === 'player-one' ? 'Your guess...' : 'Type your answer here...'}
+            rows="4"
+          ></textarea>
+        {/if}
+
+        <button class="primary-button submit-button" disabled={!currentAnswer.trim()} onclick={stage === 'player-one' ? submitFirst : submitSecond}>
+          Submit answer <span>→</span>
+        </button>
+      </section>
+
+      <p class="privacy-note">♡ Your answer stays hidden until both players have answered.</p>
+
+    {:else if stage === 'handoff-two'}
+      <section class="handoff-screen">
+        <div class="handoff-icon">↗</div>
+        <p class="eyebrow">PASS THE PHONE</p>
+        <h1>Player Two,<br /><span>you're up.</span></h1>
+        <p>Player One has answered. Take the phone and answer the same question without looking at their response.</p>
+        <div class="handoff-question">
+          <span>YOUR QUESTION</span>
+          <strong>{currentQuestion}</strong>
+        </div>
+        <button class="primary-button" onclick={() => stage = 'player-two'}>I'm ready <span>→</span></button>
+      </section>
+
+    {:else if stage === 'reveal'}
+      <section class="reveal-screen">
+        <p class="eyebrow">THE REVEAL</p>
+        <h1>Let's see <span>what you said.</span></h1>
+        <p class="reveal-question">{currentQuestion}</p>
+
+        <div class="answer-comparison">
+          <div class="answer-card">
+            <span>PLAYER ONE</span>
+            <p>{playerOneAnswer}</p>
+          </div>
+          <div class="answer-card">
+            <span>PLAYER TWO</span>
+            <p>{playerTwoAnswer}</p>
+          </div>
+        </div>
+
+        {#if isWouldYouRather()}
+          <div class="match-message">
+            {#if playerOneAnswer === playerTwoAnswer}
+              <strong>You're on the same page!</strong>
+              <p>You both chose option {playerOneAnswer}.</p>
+            {:else}
+              <strong>Different choices!</strong>
+              <p>That's what makes the conversation interesting.</p>
+            {/if}
+          </div>
+        {:else if isHowWell()}
+          <div class="match-message">
+            <strong>How close was the guess?</strong>
+            <p>Player One guessed Player Two's answer. Talk about how close you got!</p>
+          </div>
+        {:else}
+          <div class="match-message">
+            <strong>Two perspectives, one conversation.</strong>
+            <p>Take a moment to talk about your answers before moving on.</p>
+          </div>
+        {/if}
+
+        <button class="primary-button next-button" onclick={nextQuestion}>
+          {questionIndex + 1 === questions.length ? 'See your session' : 'Next question'} <span>→</span>
+        </button>
+      </section>
+
+    {:else if stage === 'finished'}
+      <section class="finished-screen">
+        <div class="finish-icon">♡</div>
+        <p class="eyebrow">THAT'S BETWEEN YOU</p>
+        <h1>Good conversations<br /><span>make good memories.</span></h1>
+        <p class="finish-copy">You made it through {answers.length} questions together. Hopefully you learned something new, laughed a little, or started a conversation worth continuing.</p>
+
+        <div class="finish-summary">
+          <div><strong>{answers.length}</strong><span>Questions</span></div>
+          <div><strong>2</strong><span>Players</span></div>
+          <div><strong>{selectedCategory.name}</strong><span>Category</span></div>
+        </div>
+
+        <div class="recap-list">
+          <h3>Your conversation recap</h3>
+          {#each answers as answer, i}
+            <div class="recap-item">
+              <span>{String(i + 1).padStart(2, '0')}</span>
+              <p>{answer.question}</p>
+            </div>
+          {/each}
+        </div>
+
+        <button class="primary-button" onclick={startGame}>Play another round <span>↻</span></button>
+        <button class="secondary-button" onclick={restart}>Back to game setup</button>
+      </section>
+    {/if}
+
+    {#if showExitConfirm}
+      <div class="modal-backdrop">
+        <div class="exit-modal">
+          <p class="eyebrow">LEAVE GAME?</p>
+          <h2>End this session?</h2>
+          <p>Your current progress will be lost.</p>
+          <div class="modal-actions">
+            <button class="secondary-button" onclick={() => showExitConfirm = false}>Keep playing</button>
+            <button class="primary-button" onclick={() => { showExitConfirm = false; restart(); }}>Exit game</button>
+          </div>
         </div>
       </div>
-    </div>
+    {/if}
+
+    {#if showSpicyConfirm}
+      <div class="modal-backdrop">
+        <div class="exit-modal spicy-modal">
+          <p class="eyebrow">18+ CONTENT</p>
+          <h2>Just checking.</h2>
+          <p>
+            You've selected <strong>Spicy &amp; Juicy</strong> — a set of bold, flirty and suggestive
+            questions intended for adults. Only continue if both players are 18 or over and
+            comfortable with the tone.
+          </p>
+          <div class="modal-actions">
+            <button class="secondary-button" onclick={() => showSpicyConfirm = false}>Go back</button>
+            <button class="primary-button" onclick={actuallyStartGame}>I'm 18+ · Start</button>
+          </div>
+        </div>
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -681,6 +963,19 @@
     font-size: 18px;
   }
 
+  .spicy-badge {
+    position: absolute;
+    top: 18px;
+    right: 40px;
+    background: #B96D4E;
+    color: white;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    padding: 4px 8px;
+    border-radius: 3px;
+  }
+
   .length-options {
     display: flex;
     gap: 12px;
@@ -737,6 +1032,20 @@
     font-family: Georgia, serif;
     font-size: 21px;
     font-weight: 400;
+  }
+
+  .summary-spicy {
+    display: inline-block;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 800;
+    background: #B96D4E;
+    color: white;
+    padding: 3px 7px;
+    border-radius: 3px;
+    vertical-align: middle;
+    letter-spacing: 1px;
+    margin-left: 4px;
   }
 
   .selected-summary p {
@@ -1137,6 +1446,15 @@
     color: #85877F;
     font-size: 13px;
     margin-bottom: 25px;
+    line-height: 1.6;
+  }
+
+  .spicy-modal {
+    width: min(100%, 460px);
+  }
+
+  .spicy-modal .eyebrow {
+    color: #B96D4E;
   }
 
   .modal-actions {
@@ -1146,6 +1464,107 @@
 
   .modal-actions button {
     flex: 1;
+  }
+
+  /* SESSION GATE */
+  .session-gate {
+    max-width: 520px;
+    margin: 40px auto;
+    padding: 40px 15px;
+    text-align: center;
+  }
+
+  .gate-spinner {
+    width: 34px;
+    height: 34px;
+    margin: 0 auto 20px;
+    border: 3px solid #e6e4da;
+    border-top-color: #737b5a;
+    border-radius: 50%;
+    animation: gate-spin .8s linear infinite;
+  }
+
+  @keyframes gate-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .session-gate p {
+    color: #77786f;
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
+
+  .gate-icon {
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 20px;
+    border-radius: 50%;
+    background: #f8eae4;
+    color: #a3543b;
+    font-size: 22px;
+    font-weight: 800;
+  }
+
+  .session-gate h1 {
+    margin: 16px 0 12px;
+    font-size: clamp(1.9rem, 5.5vw, 2.6rem);
+  }
+
+  .gate-copy {
+    max-width: 360px;
+    margin: 0 auto 22px;
+  }
+
+  .gate-button {
+    display: inline-block;
+    min-width: 170px;
+    padding: 14px 20px;
+    border: none;
+    border-radius: 12px;
+    background: #252820;
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 750;
+    cursor: pointer;
+    transition: background .2s;
+  }
+
+  .gate-button:hover {
+    background: #737b5a;
+  }
+
+  .gate-hint {
+    margin-top: 18px;
+    color: #99958a;
+    font-size: 0.78rem;
+  }
+
+  /* DEMO BANNER */
+  .demo-banner {
+    max-width: 900px;
+    margin: 0 auto 20px;
+    padding: 12px 16px;
+    background: #f8efdb;
+    border: 1px solid #e0c6a0;
+    border-radius: 4px;
+    color: #80601d;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .demo-banner strong {
+    color: #5f440f;
+    letter-spacing: 1px;
+  }
+
+  .demo-banner a {
+    color: #80601d;
+    font-weight: 700;
+    text-decoration: underline;
+    margin-left: 6px;
   }
 
   @media (max-width: 600px) {

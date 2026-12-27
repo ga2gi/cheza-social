@@ -1,12 +1,83 @@
-
 <script>
-  import { onDestroy } from "svelte";
+  import { onMount, onDestroy } from "svelte";
   import { page } from "$app/state";
   import { supabase } from "$lib/supabaseClient.js";
 
   const venueCode = page.url.searchParams.get("venue") || "";
+  const sessionToken = page.url.searchParams.get("session") || "";
+  const demoMode = page.url.searchParams.get("demo") === "1";
+
+  // ── SESSION GATE (additive only; existing flow untouched) ──
+  // Plain `let` — this file is in legacy (non-runes) mode because the
+  // existing component uses `$:` reactive statements.
+  let sessionChecked = false;
+  let sessionValid = false;
+  let sessionError = "";
+
+  function sessionReasonMessage(reason) {
+    switch (reason) {
+      case "session_not_found":
+      case "session_expired":
+        return "Your play session has ended. Please scan the venue QR code again to keep playing.";
+      case "suspended":
+        return "Cheza Social is temporarily unavailable at this venue. Please speak to the team.";
+      case "not_activated":
+        return "Cheza Social has not been activated at this venue yet.";
+      case "expired":
+        return "This venue's Cheza Social subscription has expired. Please speak to the team.";
+      default:
+        return "We could not verify your play session. Please scan the venue QR code again.";
+    }
+  }
+
+  async function checkSession() {
+    sessionChecked = false;
+    sessionValid = false;
+    sessionError = "";
+
+    // Demo mode: skip validation entirely
+    if (demoMode) {
+      sessionValid = true;
+      sessionChecked = true;
+      return;
+    }
+
+    if (!sessionToken) {
+      sessionError = "Please scan the venue QR code to start a play session.";
+      sessionChecked = true;
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase.rpc(
+        "cs_validate_player_session",
+        { p_session_token: sessionToken }
+      );
+
+      if (error) {
+        console.error("Session validation error:", error);
+        sessionError = "We could not verify your play session. Please scan the venue QR code again.";
+        sessionChecked = true;
+        return;
+      }
+
+      if (!data?.valid) {
+        sessionError = sessionReasonMessage(data?.reason);
+        sessionChecked = true;
+        return;
+      }
+
+      sessionValid = true;
+      sessionChecked = true;
+    } catch (err) {
+      console.error("Unexpected session validation error:", err);
+      sessionError = "We could not verify your play session. Please scan the venue QR code again.";
+      sessionChecked = true;
+    }
+  }
 
   async function recordGuessWhatStart() {
+    if (demoMode) return;
     if (!venueCode) return;
 
     const { error } = await supabase.rpc("cs_record_game_start", {
@@ -23,6 +94,7 @@
   const WORD_TIME = 60;
 
   const universalWords = [
+    // ── Classic (original 50) ──
     "Astronaut", "Penguin", "Dentist", "Mermaid", "Popcorn",
     "Dinosaur", "Passport", "Kangaroo", "Beyoncé", "Football",
     "Elephant", "Pirate", "Guitar", "Wedding", "Rainbow",
@@ -32,10 +104,29 @@
     "Pizza", "Octopus", "Zebra", "Snowman", "Doctor",
     "Dracula", "Tennis", "Cactus", "Sunglasses", "Helicopter",
     "Monkey", "Popstar", "Nurse", "Unicorn", "Shark",
-    "Juggler", "Ballerina", "Chef", "Tornado", "Giraffe"
+    "Juggler", "Ballerina", "Chef", "Tornado", "Giraffe",
+
+    // ── New: everyday & familiar ──
+    "Umbrella", "Bicycle", "Sandwich", "Toothbrush", "Mirror",
+    "Wallet", "Rucksack", "Shopping Cart", "Suitcase", "Alarm Clock",
+    "Sock Puppet", "Birthday Cake", "Ice Cream", "Pancake", "Spoon",
+    "Fork", "Kettle", "Remote Control", "Smartphone", "Charger",
+    "Paperclip", "Stapler", "Sticky Note", "Marker Pen", "Crayon",
+    "Beach Ball", "Water Bottle", "Umbrella Stand", "Doorbell", "Hairbrush",
+
+    // ── New: funny / quirky / actable ──
+    "Bad Hair Day", "Tiny Spoon", "Oversharing", "Mosquito", "Dramatic Sneeze",
+    "Wifi Password", "Selfie Stick", "Crying at a Wedding", "Lost Remote", "Overthinking",
+    "Snoring", "Food Coma", "Traffic Jam", "Crying Baby", "Tight Hug",
+    "Spicy Food", "Mic Drop", "Dance Off", "Gym Bro", "Meme Lord",
+    "Cardboard Box", "Rollercoaster", "Time Out", "Group Photo", "Cringe",
+    "Dramatic Faint", "Sarcastic Clap", "Awkward Handshake", "Stubbed Toe", "Alarm Snooze",
+    "Paper Cut", "Brain Freeze", "Shopping Trolley", "Tiny Umbrella", "Big Yawn",
+    "Plot Twist", "Free Refill", "Sneaky Snack", "Last Slice", "Cold Coffee"
   ];
 
   const kenyanWords = [
+    // ── Classic (original 50) ──
     "Matatu", "Ugali", "Mandazi", "Chapo", "Mutura",
     "Harambee", "M-Pesa", "Nyashinski", "Boda", "Mokimo",
     "Githeri", "Pilau", "Sukuma", "Mala", "Kachumbari",
@@ -45,7 +136,25 @@
     "Mombasa", "Nairobi", "Kisumu", "Nakuru", "Lamu",
     "Turkana", "Tsavo", "Kilimani", "Westlands", "Kibanda",
     "Mkokoteni", "Fundi", "Kibaki", "Kiondo", "Kibera",
-    "Moran", "Kitenge", "Chapati", "Mursik", "Kikuyu"
+    "Moran", "Kitenge", "Chapati", "Mursik", "Kikuyu",
+
+    // ── New: everyday Kenyan ──
+    "Nyama Choma", "Smokie Pasua", "Kuku Kienyeji", "Sukuma Wiki", "Maziwa",
+    "Kahawa", "Maandazi", "Ndengu", "Managu", "Minji",
+    "Nduma", "Ngwaci", "Mbaazi", "Nyanya", "Hoho",
+    "Karoti", "Cabbage", "Pilipili", "Kitunguu", "Tafadhali",
+    "Asante", "Karibu", "Kwaheri", "Pole Pole", "Sawa Sawa",
+    "Hakuna Matata", "Twende", "Tuko Pamoja", "Sasa Hivi", "Maji",
+
+    // ── New: funny / quirky / actable ──
+    "Matatu Tout", "Mkokoteni Race", "Stima", "Shagz", "Mtaa",
+    "Chama", "Sherehe", "Kutembea", "Mtoi", "Fala",
+    "Mrembo", "Kipande", "Tafakari", "Rongai", "Jikoni",
+    "Kibanda Vibes", "Buda", "Kanyaga", "Kiburi", "Mikono",
+    "Kichwa", "Machoz", "Kikombe", "Sahani", "Kisu",
+    "Mzee", "Mama Fua", "Fundi Wa Stima", "Dereva", "Makanga",
+    "Konda", "Mwanafunzi", "Mwalimu", "Daktari", "Polisi",
+    "Mlinzi", "Mkulima", "Mvuvi", "Mchungaji", "Mhasibu"
   ];
 
   let edition = "universal";
@@ -60,6 +169,7 @@
   let timer = null;
   let roundNumber = 1;
   let showPrompt = true;
+  let bankRefreshed = false;
 
   // Separate word histories for each edition.
   let usedWords = {
@@ -74,6 +184,9 @@
   $: editionName =
     edition === "universal" ? "Universal Edition" : "Kenyan Edition";
   $: modeName = mode === "describe" ? "Describe It" : "Act It Out";
+  $: usedCount = usedWords[edition].length;
+  $: totalWords = words.length;
+  $: roundsLeft = Math.max(0, Math.floor((totalWords - usedCount) / ROUND_LENGTH));
 
   function shuffle(items) {
     const result = [...items];
@@ -101,9 +214,11 @@
     );
 
     // Start a fresh cycle only after all words have been used.
+    bankRefreshed = false;
     if (availableWords.length < ROUND_LENGTH) {
       usedWords[edition] = [];
       availableWords = [...words];
+      bankRefreshed = true;
     }
 
     roundWords = shuffle(availableWords).slice(0, ROUND_LENGTH);
@@ -186,6 +301,10 @@
     roundNumber = 1;
   }
 
+  onMount(() => {
+    checkSession();
+  });
+
   onDestroy(() => {
     clearWordTimer();
   });
@@ -201,268 +320,270 @@
 
 <div class="game-page">
 
-  {#if screen === "setup"}
-    <section class="intro">
-      <a href="/" class="back-link">← Back to games</a>
-
-      <div class="eyebrow">CHEZA SOCIAL PRESENTS</div>
-
-      <h1>Guess <span>What?</span></h1>
-
-      <p class="intro-copy">
-        Get your friends guessing! Describe the word or act it out.
-        Score as many correct answers as you can before time runs out.
-      </p>
-
-      <div class="setup-card">
-        <div class="section-heading">
-          <span class="step-number">01</span>
-          <div>
-            <h2>Choose your edition</h2>
-            <p>Pick your collection of words.</p>
-          </div>
-        </div>
-
-        <div class="choice-grid">
-          <button
-            class:chosen={edition === "universal"}
-            class="choice-card"
-            onclick={() => (edition = "universal")}
-          >
-            <span class="choice-icon">🌍</span>
-            <strong>Universal</strong>
-            <small>People, animals, food, objects and entertainment.</small>
-            <span class="choice-check">
-              {edition === "universal" ? "✓ Selected" : "Select edition"}
-            </span>
-          </button>
-
-          <button
-            class:chosen={edition === "kenyan"}
-            class="choice-card"
-            onclick={() => (edition = "kenyan")}
-          >
-            <span class="choice-icon">🇰🇪</span>
-            <strong>Kenyan Edition</strong>
-            <small>Kenyan food, culture, places and familiar names.</small>
-            <span class="choice-check">
-              {edition === "kenyan" ? "✓ Selected" : "Select edition"}
-            </span>
-          </button>
-        </div>
-
-        <div class="section-heading second-heading">
-          <span class="step-number">02</span>
-          <div>
-            <h2>Choose your style</h2>
-            <p>How will you give the clues?</p>
-          </div>
-        </div>
-
-        <div class="mode-grid">
-          <button
-            class:chosen={mode === "describe"}
-            class="mode-card"
-            onclick={() => (mode = "describe")}
-          >
-            <span class="mode-icon">💬</span>
-            <strong>Describe It</strong>
-            <small>Describe the word without saying it.</small>
-          </button>
-
-          <button
-            class:chosen={mode === "act"}
-            class="mode-card"
-            onclick={() => (mode = "act")}
-          >
-            <span class="mode-icon">🎭</span>
-            <strong>Act It Out</strong>
-            <small>Use gestures and movements without speaking.</small>
-          </button>
-        </div>
-
-        <!-- HOW TO PLAY -->
-        <div class="how-to-play">
-          <h3>How to play</h3>
-
-          <div class="how-step">
-            <span>1</span>
-            <p>Choose a word edition and your playing style.</p>
-          </div>
-
-          <div class="how-step">
-            <span>2</span>
-            <p>Take turns guessing the word on the screen.</p>
-          </div>
-
-          <div class="how-step">
-            <span>3</span>
-            <p>
-              Describe it or act it out without saying the word.
-            </p>
-          </div>
-
-          <div class="how-step">
-            <span>4</span>
-            <p>
-              Tap <strong>Correct</strong> if guessed, or
-              <strong>Pass</strong> to move on.
-            </p>
-          </div>
-
-          <div class="how-note">
-            You have 60 seconds per word. Get as many correct as possible
-            in 10 words!
-          </div>
-        </div>
-
-        <div class="round-info">
-          <div>
-            <strong>10 words</strong>
-            <span>Every round</span>
-          </div>
-          <div>
-            <strong>60 seconds</strong>
-            <span>Per word</span>
-          </div>
-          <div>
-            <strong>50 words</strong>
-            <span>Per edition</span>
-          </div>
-        </div>
-
-        <button class="start-button" onclick={startRound}>
-          Start playing <span>→</span>
-        </button>
-      </div>
+  {#if !sessionChecked}
+    <section class="session-gate">
+      <div class="gate-spinner"></div>
+      <p>Checking your play session…</p>
     </section>
 
-  {:else if screen === "playing"}
-    <section class="playing">
-      <div class="play-top">
-        <button class="back-link" onclick={backToSetup}>
-          ← Exit game
-        </button>
-        <div class="round-label">ROUND {roundNumber}</div>
-      </div>
+  {:else if !sessionValid}
+    <section class="session-gate">
+      <div class="gate-icon">!</div>
+      <div class="eyebrow">CHEZA SOCIAL ACCESS</div>
+      <h1>You can't play <em>just yet.</em></h1>
+      <p class="gate-copy">{sessionError}</p>
+      <button class="gate-button" onclick={() => window.location.reload()}>
+        Try again
+      </button>
+      <p class="gate-hint">
+        Tip: scan the venue QR code again to start a fresh play session.
+      </p>
+    </section>
 
-      <div class="game-meta">
-        <span>{editionName}</span>
-        <span class="meta-dot">•</span>
-        <span>{modeName}</span>
-      </div>
+  {:else}
+    <!-- Everything below is the original Guess What UI, untouched. -->
 
-      <div class:urgent={secondsLeft <= 10} class="timer-card">
-        <div class="timer-heading">
-          <span>TIME LEFT FOR THIS WORD</span>
-          <strong>{secondsLeft}s</strong>
+    {#if demoMode}
+      <div class="demo-banner">
+        <strong>DEMO</strong> — this is what your guests see.
+        <a href="https://chezasocial.github.io/cheza-social-site/#pricing" target="_blank" rel="noopener noreferrer">Add this to your venue ↗</a>
+      </div>
+    {/if}
+
+    {#if screen === "setup"}
+      <section class="intro">
+        <a href="/" class="back-link">← Back to games</a>
+
+        <div class="eyebrow">CHEZA SOCIAL PRESENTS</div>
+
+        <h1>Guess <span>What?</span></h1>
+
+        <p class="intro-copy">
+          Get your friends guessing! Describe the word or act it out.
+          Score as many correct answers as you can before time runs out.
+        </p>
+
+        <div class="setup-card">
+          <div class="section-heading">
+            <span class="step-number">01</span>
+            <div>
+              <h2>Choose your edition</h2>
+              <p>Pick your collection of words.</p>
+            </div>
+          </div>
+
+          <div class="choice-grid">
+            <button
+              class:chosen={edition === "universal"}
+              class="choice-card"
+              onclick={() => (edition = "universal")}
+            >
+              <span class="choice-icon">🌍</span>
+              <strong>Universal</strong>
+              <small>People, animals, food, objects and entertainment.</small>
+              <span class="choice-check">
+                {edition === "universal" ? "✓ Selected" : "Select edition"}
+              </span>
+            </button>
+
+            <button
+              class:chosen={edition === "kenyan"}
+              class="choice-card"
+              onclick={() => (edition = "kenyan")}
+            >
+              <span class="choice-icon">🇰🇪</span>
+              <strong>Kenyan Edition</strong>
+              <small>Kenyan food, culture, places and familiar names.</small>
+              <span class="choice-check">
+                {edition === "kenyan" ? "✓ Selected" : "Select edition"}
+              </span>
+            </button>
+          </div>
+
+          <div class="section-heading second-heading">
+            <span class="step-number">02</span>
+            <div>
+              <h2>Choose your style</h2>
+              <p>How will you give the clues?</p>
+            </div>
+          </div>
+
+          <div class="mode-grid">
+            <button
+              class:chosen={mode === "describe"}
+              class="mode-card"
+              onclick={() => (mode = "describe")}
+            >
+              <span class="mode-icon">💬</span>
+              <strong>Describe It</strong>
+              <small>Describe the word without saying it.</small>
+            </button>
+
+            <button
+              class:chosen={mode === "act"}
+              class="mode-card"
+              onclick={() => (mode = "act")}
+            >
+              <span class="mode-icon">🎭</span>
+              <strong>Act It Out</strong>
+              <small>Use gestures and movements without speaking.</small>
+            </button>
+          </div>
+
+          <!-- HOW TO PLAY -->
+          <div class="how-to-play">
+            <h3>How to play</h3>
+
+            <div class="how-step">
+              <span>1</span>
+              <p>Choose a word edition and your playing style.</p>
+            </div>
+
+            <div class="how-step">
+              <span>2</span>
+              <p>Take turns guessing the word on the screen.</p>
+            </div>
+
+            <div class="how-step">
+              <span>3</span>
+              <p>
+                Describe it or act it out without saying the word.
+              </p>
+            </div>
+
+            <div class="how-step">
+              <span>4</span>
+              <p>
+                Tap <strong>Correct</strong> if guessed, or
+                <strong>Pass</strong> to move on.
+              </p>
+            </div>
+
+            <div class="how-note">
+              You have 60 seconds per word. Get as many correct as possible
+              in 10 words!
+            </div>
+          </div>
+
+          <div class="round-info">
+            <div>
+              <strong>10 words</strong>
+              <span>Every round</span>
+            </div>
+            <div>
+              <strong>60 seconds</strong>
+              <span>Per word</span>
+            </div>
+            <div>
+              <strong>{totalWords} words</strong>
+              <span>Per edition</span>
+            </div>
+          </div>
+
+          <div class="bank-status">
+            {usedCount} / {totalWords} words used
+            {#if roundsLeft > 0}
+              · {roundsLeft} {roundsLeft === 1 ? "round" : "rounds"} before refresh
+            {:else}
+              · bank refreshes on next round
+            {/if}
+          </div>
+
+          <button class="start-button" onclick={startRound}>
+            Start playing <span>→</span>
+          </button>
         </div>
-        <div class="timer-track">
+      </section>
+
+    {:else if screen === "playing"}
+      <section class="playing">
+        <div class="play-top">
+          <button class="back-link" onclick={backToSetup}>
+            ← Exit game
+          </button>
+          <div class="round-label">ROUND {roundNumber}</div>
+        </div>
+
+        <div class="game-meta">
+          <span>{editionName}</span>
+          <span class="meta-dot">•</span>
+          <span>{modeName}</span>
+        </div>
+
+        <div class:urgent={secondsLeft <= 10} class="timer-card">
+          <div class="timer-heading">
+            <span>TIME LEFT FOR THIS WORD</span>
+            <strong>{secondsLeft}s</strong>
+          </div>
+          <div class="timer-track">
+            <div
+              class="timer-fill"
+              style={`width: ${timerPercent}%`}
+            ></div>
+          </div>
+        </div>
+
+        <div class="word-progress">
+          <span>WORD {currentIndex + 1} OF {ROUND_LENGTH}</span>
+          <span>{correct} correct</span>
+        </div>
+
+        <div class="progress-track">
           <div
-            class="timer-fill"
-            style={`width: ${timerPercent}%`}
+            class="progress-fill"
+            style={`width: ${progress}%`}
           ></div>
         </div>
-      </div>
 
-      <div class="word-progress">
-        <span>WORD {currentIndex + 1} OF {ROUND_LENGTH}</span>
-        <span>{correct} correct</span>
-      </div>
+        <div class="prompt-card">
+          <div class="prompt-label">YOUR WORD</div>
 
-      <div class="progress-track">
-        <div
-          class="progress-fill"
-          style={`width: ${progress}%`}
-        ></div>
-      </div>
+          {#if showPrompt}
+            <h1 class="prompt-word">{currentWord}</h1>
+          {:else}
+            <div class="hidden-prompt">
+              <span>🙈</span>
+              <p>Word hidden</p>
+            </div>
+          {/if}
 
-      <div class="prompt-card">
-        <div class="prompt-label">YOUR WORD</div>
-
-        {#if showPrompt}
-          <h1 class="prompt-word">{currentWord}</h1>
-        {:else}
-          <div class="hidden-prompt">
-            <span>🙈</span>
-            <p>Word hidden</p>
-          </div>
-        {/if}
-
-        <button
-          class="reveal-button"
-          onclick={() => (showPrompt = !showPrompt)}
-        >
-          {showPrompt ? "Hide word" : "Show word"}
-        </button>
-      </div>
-
-      <div class="playing-instructions">
-        {#if mode === "describe"}
-          <span>💬</span>
-          <div>
-            <strong>Describe the word!</strong>
-            <p>Give clues without saying the word itself.</p>
-          </div>
-        {:else}
-          <span>🎭</span>
-          <div>
-            <strong>Act it out!</strong>
-            <p>Use gestures and movements. No speaking!</p>
-          </div>
-        {/if}
-      </div>
-
-      <div class="answer-buttons">
-        <button class="pass-button" onclick={() => answer(false)}>
-          <span>↪</span>
-          Pass
-        </button>
-
-        <button class="correct-button" onclick={() => answer(true)}>
-          <span>✓</span>
-          Correct
-        </button>
-      </div>
-
-      <div class="live-score">
-        <div>
-          <strong>{correct}</strong>
-          <span>Correct</span>
+          <button
+            class="reveal-button"
+            onclick={() => (showPrompt = !showPrompt)}
+          >
+            {showPrompt ? "Hide word" : "Show word"}
+          </button>
         </div>
-        <div>
-          <strong>{passed}</strong>
-          <span>Passed</span>
+
+        <div class="playing-instructions">
+          {#if mode === "describe"}
+            <span>💬</span>
+            <div>
+              <strong>Describe the word!</strong>
+              <p>Give clues without saying the word itself.</p>
+            </div>
+          {:else}
+            <span>🎭</span>
+            <div>
+              <strong>Act it out!</strong>
+              <p>Use gestures and movements. No speaking!</p>
+            </div>
+          {/if}
         </div>
-        <div>
-          <strong>{ROUND_LENGTH - currentIndex}</strong>
-          <span>Remaining</span>
+
+        <div class="answer-buttons">
+          <button class="pass-button" onclick={() => answer(false)}>
+            <span>↪</span>
+            Pass
+          </button>
+
+          <button class="correct-button" onclick={() => answer(true)}>
+            <span>✓</span>
+            Correct
+          </button>
         </div>
-      </div>
 
-      <p class="play-note">
-        Each word has its own 60-second countdown. Get as many as you can!
-      </p>
-    </section>
-
-  {:else if screen === "results"}
-    <section class="results">
-      <div class="eyebrow">ROUND {roundNumber} COMPLETE</div>
-
-      <div class="result-icon">🎉</div>
-      <h1>Well <span>played!</span></h1>
-      <p class="result-copy">Here's how your round went.</p>
-
-      <div class="score-card">
-        <span class="score-label">YOUR SCORE</span>
-        <div class="big-score">
-          {correct}<span>/{ROUND_LENGTH}</span>
-        </div>
-        <p>Correct answers</p>
-
-        <div class="score-divider"></div>
-
-        <div class="result-stats">
+        <div class="live-score">
           <div>
             <strong>{correct}</strong>
             <span>Correct</span>
@@ -472,36 +593,80 @@
             <span>Passed</span>
           </div>
           <div>
-            <strong>{ROUND_LENGTH - correct - passed}</strong>
-            <span>Unanswered</span>
+            <strong>{ROUND_LENGTH - currentIndex}</strong>
+            <span>Remaining</span>
           </div>
         </div>
-      </div>
 
-      <p class="result-message">
-        {#if correct === 10}
-          Perfect round! You got every word!
-        {:else if correct >= 7}
-          Fantastic round! Your guessing skills are impressive.
-        {:else if correct >= 4}
-          Good effort! Ready for another round?
-        {:else}
-          There's always another chance. Give it another go!
+        <p class="play-note">
+          Each word has its own 60-second countdown. Get as many as you can!
+        </p>
+      </section>
+
+    {:else if screen === "results"}
+      <section class="results">
+        <div class="eyebrow">ROUND {roundNumber} COMPLETE</div>
+
+        <div class="result-icon">🎉</div>
+        <h1>Well <span>played!</span></h1>
+        <p class="result-copy">Here's how your round went.</p>
+
+        {#if bankRefreshed}
+          <div class="refresh-note">
+            🔄 Word bank refreshed — new words are waiting!
+          </div>
         {/if}
-      </p>
 
-      <button class="start-button" onclick={startNextRound}>
-        Play another round <span>→</span>
-      </button>
+        <div class="score-card">
+          <span class="score-label">YOUR SCORE</span>
+          <div class="big-score">
+            {correct}<span>/{ROUND_LENGTH}</span>
+          </div>
+          <p>Correct answers</p>
 
-      <button class="secondary-button" onclick={playAgain}>
-        Restart from round one
-      </button>
+          <div class="score-divider"></div>
 
-      <button class="exit-button" onclick={backToSetup}>
-        Change edition or mode
-      </button>
-    </section>
+          <div class="result-stats">
+            <div>
+              <strong>{correct}</strong>
+              <span>Correct</span>
+            </div>
+            <div>
+              <strong>{passed}</strong>
+              <span>Passed</span>
+            </div>
+            <div>
+              <strong>{ROUND_LENGTH - correct - passed}</strong>
+              <span>Unanswered</span>
+            </div>
+          </div>
+        </div>
+
+        <p class="result-message">
+          {#if correct === 10}
+            Perfect round! You got every word!
+          {:else if correct >= 7}
+            Fantastic round! Your guessing skills are impressive.
+          {:else if correct >= 4}
+            Good effort! Ready for another round?
+          {:else}
+            There's always another chance. Give it another go!
+          {/if}
+        </p>
+
+        <button class="start-button" onclick={startNextRound}>
+          Play another round <span>→</span>
+        </button>
+
+        <button class="secondary-button" onclick={playAgain}>
+          Restart from round one
+        </button>
+
+        <button class="exit-button" onclick={backToSetup}>
+          Change edition or mode
+        </button>
+      </section>
+    {/if}
   {/if}
 
 </div>
@@ -746,6 +911,14 @@
   .round-info span {
     font-size: 0.7rem;
     color: #898980;
+  }
+
+  .bank-status {
+    margin-top: 12px;
+    text-align: center;
+    color: #898980;
+    font-size: 0.75rem;
+    font-weight: 600;
   }
 
   .start-button {
@@ -1021,6 +1194,17 @@
     margin-top: 0;
   }
 
+  .refresh-note {
+    display: inline-block;
+    margin: 0 auto 18px;
+    padding: 9px 16px;
+    background: #e9ebdf;
+    color: #596347;
+    font-size: 0.8rem;
+    font-weight: 700;
+    border-radius: 20px;
+  }
+
   .result-icon {
     font-size: 3.5rem;
     margin-top: 25px;
@@ -1124,6 +1308,107 @@
     background: transparent;
     border: 1px solid #deddd3;
     color: #77776f;
+  }
+
+  /* SESSION GATE */
+  .session-gate {
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 40px 15px;
+    text-align: center;
+  }
+
+  .gate-spinner {
+    width: 34px;
+    height: 34px;
+    margin: 0 auto 20px;
+    border: 3px solid #e6e4da;
+    border-top-color: #737b5a;
+    border-radius: 50%;
+    animation: gate-spin .8s linear infinite;
+  }
+
+  @keyframes gate-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .session-gate p {
+    color: #77786f;
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
+
+  .gate-icon {
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 20px;
+    border-radius: 50%;
+    background: #f8eae4;
+    color: #a3543b;
+    font-size: 22px;
+    font-weight: 800;
+  }
+
+  .session-gate h1 {
+    margin: 16px 0 12px;
+    font-size: clamp(1.9rem, 5.5vw, 2.6rem);
+  }
+
+  .gate-copy {
+    max-width: 360px;
+    margin: 0 auto 22px;
+  }
+
+  .gate-button {
+    display: inline-block;
+    min-width: 170px;
+    padding: 14px 20px;
+    border: none;
+    border-radius: 12px;
+    background: #252820;
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 750;
+    cursor: pointer;
+    transition: background .2s;
+  }
+
+  .gate-button:hover {
+    background: #737b5a;
+  }
+
+  .gate-hint {
+    margin-top: 18px;
+    color: #99958a;
+    font-size: 0.78rem;
+  }
+
+  /* DEMO BANNER */
+  .demo-banner {
+    max-width: 700px;
+    margin: 0 auto 20px;
+    padding: 12px 16px;
+    background: #f8efdb;
+    border: 1px solid #e0c6a0;
+    border-radius: 4px;
+    color: #80601d;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .demo-banner strong {
+    color: #5f440f;
+    letter-spacing: 1px;
+  }
+
+  .demo-banner a {
+    color: #80601d;
+    font-weight: 700;
+    text-decoration: underline;
+    margin-left: 6px;
   }
 
   @media (max-width: 600px) {

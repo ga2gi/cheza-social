@@ -1,10 +1,29 @@
-
 <script>
   import '../app.css';
   import { page } from '$app/state';
 
   let { children } = $props();
   let isAdminRoute = $derived(page.url.pathname.startsWith('/admin'));
+
+  // Preserve venue + session query params across header navigation,
+  // so a customer who is mid-session never loses their place by clicking
+  // a nav link. If the params aren't present, links stay as-is.
+  let venueCode = $derived(page.url.searchParams.get('venue') || '');
+  let sessionToken = $derived(page.url.searchParams.get('session') || '');
+
+  function withParams(path) {
+    // Split off any #hash first — the query string must come before it.
+    const [base, hash] = path.split('#');
+
+    const params = new URLSearchParams();
+    if (venueCode) params.set('venue', venueCode);
+    if (sessionToken) params.set('session', sessionToken);
+
+    const qs = params.toString();
+    const withQuery = qs ? `${base}?${qs}` : base;
+
+    return hash ? `${withQuery}#${hash}` : withQuery;
+  }
 </script>
 
 <svelte:head>
@@ -21,17 +40,17 @@
   {#if !isAdminRoute}
     <header class="header">
       <div class="header-inner">
-        <a href="/" class="logo" aria-label="Cheza Social home">
+        <a href={withParams('/')} class="logo" aria-label="Cheza Social home">
           cheza<span>social.</span>
         </a>
 
         <nav class="desktop-nav" aria-label="Main navigation">
-          <a href="/#games">Explore games</a>
-          <a href="/#how-it-works">How it works</a>
-          <a href="/#about">About</a>
+          <a href={withParams('/#games')}>Explore games</a>
+          <a href={withParams('/#how-it-works')}>How it works</a>
+          <a href={withParams('/#about')}>About</a>
         </nav>
 
-        <a href="/#games" class="header-button">
+        <a href={withParams('/#games')} class="header-button">
           Start exploring <span>↗</span>
         </a>
       </div>
@@ -46,7 +65,7 @@
     <footer class="footer" id="about">
       <div class="container footer-main">
         <div class="footer-brand">
-          <a href="/" class="footer-logo">
+          <a href={withParams('/')} class="footer-logo">
             cheza<span>social.</span>
           </a>
           <p>Games, conversations and experiences worth sharing.</p>

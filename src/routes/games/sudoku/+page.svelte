@@ -1,4 +1,3 @@
-
 <script>
   import { onMount } from 'svelte';
   import { page } from '$app/state';
@@ -8,6 +7,77 @@
   const BOX = 3;
 
   let venueCode = page.url.searchParams.get('venue') || '';
+  let sessionToken = page.url.searchParams.get('session') || '';
+  let demoMode = page.url.searchParams.get('demo') === '1';
+
+  // ── SESSION GATE (additive only; existing flow untouched) ──
+  // Plain `let` — this file is in legacy (non-runes) mode because the
+  // existing component uses `$:` reactive statements.
+  let sessionChecked = false;
+  let sessionValid = false;
+  let sessionError = '';
+
+  function sessionReasonMessage(reason) {
+    switch (reason) {
+      case 'session_not_found':
+      case 'session_expired':
+        return 'Your play session has ended. Please scan the venue QR code again to keep playing.';
+      case 'suspended':
+        return 'Cheza Social is temporarily unavailable at this venue. Please speak to the team.';
+      case 'not_activated':
+        return 'Cheza Social has not been activated at this venue yet.';
+      case 'expired':
+        return "This venue's Cheza Social subscription has expired. Please speak to the team.";
+      default:
+        return 'We could not verify your play session. Please scan the venue QR code again.';
+    }
+  }
+
+  async function checkSession() {
+    sessionChecked = false;
+    sessionValid = false;
+    sessionError = '';
+
+    // Demo mode: skip validation entirely
+    if (demoMode) {
+      sessionValid = true;
+      sessionChecked = true;
+      return;
+    }
+
+    if (!sessionToken) {
+      sessionError = 'Please scan the venue QR code to start a play session.';
+      sessionChecked = true;
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase.rpc(
+        'cs_validate_player_session',
+        { p_session_token: sessionToken }
+      );
+
+      if (error) {
+        console.error('Session validation error:', error);
+        sessionError = 'We could not verify your play session. Please scan the venue QR code again.';
+        sessionChecked = true;
+        return;
+      }
+
+      if (!data?.valid) {
+        sessionError = sessionReasonMessage(data?.reason);
+        sessionChecked = true;
+        return;
+      }
+
+      sessionValid = true;
+      sessionChecked = true;
+    } catch (err) {
+      console.error('Unexpected session validation error:', err);
+      sessionError = 'We could not verify your play session. Please scan the venue QR code again.';
+      sessionChecked = true;
+    }
+  }
 
   let board = [];
   let solution = [];
@@ -205,6 +275,7 @@
   }
 
   async function recordSudokuStart() {
+    if (demoMode) return;
     if (!venueCode) return;
 
     const { error } = await supabase.rpc('cs_record_game_start', {
@@ -437,7 +508,12 @@
   }
 
   onMount(() => {
-    startNewGame('Easy');
+    // Validate the session first; only generate a puzzle if valid.
+    checkSession().then(() => {
+      if (sessionValid) {
+        startNewGame('Easy');
+      }
+    });
 
     return () => {
       clearInterval(timer);
@@ -456,165 +532,196 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <div class="game-page">
-  <div class="game-container">
-    <header class="game-header">
-      <a href="/" class="back-link">← Back to games</a>
+  {#if !sessionChecked}
+    <section class="session-gate">
+      <div class="gate-spinner"></div>
+      <p>Checking your play session…</p>
+    </section>
 
-      <div class="eyebrow">CHEZA SOCIAL · PUZZLE GAME</div>
-      <h1>Sudoku<span>.</span></h1>
-      <p>Take a moment. Find your focus. Fill the grid.</p>
-    </header>
-
-    <div class="game-toolbar">
-      <div class="difficulty-selector">
-        {#each Object.keys(difficulties) as level}
-          <button
-            class:active={difficulty === level}
-            onclick={() => startNewGame(level)}
-          >
-            {level}
-          </button>
-        {/each}
-      </div>
-
-      <button
-        class="new-game-button"
-        onclick={() => (showNewGameModal = true)}
-      >
-        + New game
+  {:else if !sessionValid}
+    <section class="session-gate">
+      <div class="gate-icon">!</div>
+      <div class="eyebrow">CHEZA SOCIAL ACCESS</div>
+      <h1>You can't play <em>just yet.</em></h1>
+      <p class="gate-copy">{sessionError}</p>
+      <button class="gate-button" onclick={() => window.location.reload()}>
+        Try again
       </button>
-    </div>
+      <p class="gate-hint">
+        Tip: scan the venue QR code again to start a fresh play session.
+      </p>
+    </section>
 
-    <div class="stats">
-      <div class="stat">
-        <span class="stat-label">TIME</span>
-        <strong>{formattedTime}</strong>
+  {:else}
+    <!-- Everything below is the original Sudoku UI, untouched. -->
+
+    {#if demoMode}
+      <div class="demo-banner">
+        <strong>DEMO</strong> — this is what your guests see.
+        <a href="https://chezasocial.github.io/cheza-social-site/#pricing" target="_blank" rel="noopener noreferrer">Add this to your venue ↗</a>
+      </div>
+    {/if}
+
+    <div class="game-container">
+      <header class="game-header">
+        <a href="/" class="back-link">← Back to games</a>
+
+        <div class="eyebrow">CHEZA SOCIAL · PUZZLE GAME</div>
+        <h1>Sudoku<span>.</span></h1>
+        <p>Take a moment. Find your focus. Fill the grid.</p>
+      </header>
+
+      <div class="game-toolbar">
+        <div class="difficulty-selector">
+          {#each Object.keys(difficulties) as level}
+            <button
+              class:active={difficulty === level}
+              onclick={() => startNewGame(level)}
+            >
+              {level}
+            </button>
+          {/each}
+        </div>
+
+        <button
+          class="new-game-button"
+          onclick={() => (showNewGameModal = true)}
+        >
+          + New game
+        </button>
       </div>
 
-      <div class="stat">
-        <span class="stat-label">MISTAKES</span>
-        <strong>{mistakes}</strong>
+      <div class="stats">
+        <div class="stat">
+          <span class="stat-label">TIME</span>
+          <strong>{formattedTime}</strong>
+        </div>
+
+        <div class="stat">
+          <span class="stat-label">MISTAKES</span>
+          <strong>{mistakes}</strong>
+        </div>
+
+        <div class="stat">
+          <span class="stat-label">HINTS</span>
+          <strong>{hints}</strong>
+        </div>
+
+        <div class="stat">
+          <span class="stat-label">PROGRESS</span>
+          <strong>{progress}%</strong>
+        </div>
       </div>
 
-      <div class="stat">
-        <span class="stat-label">HINTS</span>
-        <strong>{hints}</strong>
+      <div class="progress-track">
+        <div class="progress-fill" style={`width: ${progress}%`}></div>
       </div>
 
-      <div class="stat">
-        <span class="stat-label">PROGRESS</span>
-        <strong>{progress}%</strong>
-      </div>
-    </div>
+      <div class="game-layout">
+        <section class="board-section">
+          <div class="board">
+            {#each board as row, rowIndex}
+              {#each row as value, colIndex}
+                <button
+                  class="cell"
+                  class:fixed={isFixed(rowIndex, colIndex)}
+                  class:selected={
+                    selectedCell?.row === rowIndex &&
+                    selectedCell?.col === colIndex
+                  }
+                  class:related={isRelated(rowIndex, colIndex)}
+                  class:same-number={isSameNumber(value) && value !== 0}
+                  class:box-right={(colIndex + 1) % 3 === 0 && colIndex !== 8}
+                  class:box-bottom={(rowIndex + 1) % 3 === 0 && rowIndex !== 8}
+                  onclick={() => selectCell(rowIndex, colIndex)}
+                >
+                  {#if value !== 0}
+                    {value}
+                  {:else if notes[`${rowIndex}-${colIndex}`]?.length}
+                    <span class="notes">
+                      {#each notes[`${rowIndex}-${colIndex}`] as note}
+                        <span>{note}</span>
+                      {/each}
+                    </span>
+                  {/if}
+                </button>
+              {/each}
+            {/each}
+          </div>
 
-    <div class="progress-track">
-      <div class="progress-fill" style={`width: ${progress}%`}></div>
-    </div>
+          {#if gameWon}
+            <div class="win-message">
+              <div class="win-icon">✦</div>
+              <h2>Puzzle complete!</h2>
+              <p>You solved it in {formattedTime}.</p>
+              <button onclick={() => startNewGame(difficulty)}>
+                Play again
+              </button>
+            </div>
+          {/if}
+        </section>
 
-    <div class="game-layout">
-      <section class="board-section">
-        <div class="board">
-          {#each board as row, rowIndex}
-            {#each row as value, colIndex}
+        <aside class="controls">
+          <div class="controls-heading">
+            <span class="eyebrow">YOUR MOVE</span>
+            <h2>Choose a number</h2>
+          </div>
+
+          <div class="number-pad">
+            {#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as number}
               <button
-                class="cell"
-                class:fixed={isFixed(rowIndex, colIndex)}
-                class:selected={
-                  selectedCell?.row === rowIndex &&
-                  selectedCell?.col === colIndex
-                }
-                class:related={isRelated(rowIndex, colIndex)}
-                class:same-number={isSameNumber(value) && value !== 0}
-                class:box-right={(colIndex + 1) % 3 === 0 && colIndex !== 8}
-                class:box-bottom={(rowIndex + 1) % 3 === 0 && rowIndex !== 8}
-                onclick={() => selectCell(rowIndex, colIndex)}
+                class:chosen={selectedNumber === number}
+                class:completed={numberCounts[number] === 9}
+                disabled={numberCounts[number] === 9 || gameWon}
+                onclick={() => enterNumber(number)}
               >
-                {#if value !== 0}
-                  {value}
-                {:else if notes[`${rowIndex}-${colIndex}`]?.length}
-                  <span class="notes">
-                    {#each notes[`${rowIndex}-${colIndex}`] as note}
-                      <span>{note}</span>
-                    {/each}
-                  </span>
-                {/if}
+                {number}
               </button>
             {/each}
-          {/each}
-        </div>
-
-        {#if gameWon}
-          <div class="win-message">
-            <div class="win-icon">✦</div>
-            <h2>Puzzle complete!</h2>
-            <p>You solved it in {formattedTime}.</p>
-            <button onclick={() => startNewGame(difficulty)}>
-              Play again
-            </button>
           </div>
-        {/if}
-      </section>
 
-      <aside class="controls">
-        <div class="controls-heading">
-          <span class="eyebrow">YOUR MOVE</span>
-          <h2>Choose a number</h2>
-        </div>
-
-        <div class="number-pad">
-          {#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as number}
+          <div class="control-actions">
             <button
-              class:chosen={selectedNumber === number}
-              class:completed={numberCounts[number] === 9}
-              disabled={numberCounts[number] === 9 || gameWon}
-              onclick={() => enterNumber(number)}
+              class:active={notesMode}
+              onclick={() => (notesMode = !notesMode)}
             >
-              {number}
+              <span>✎</span>
+              Notes {notesMode ? 'On' : 'Off'}
             </button>
-          {/each}
-        </div>
 
-        <div class="control-actions">
-          <button
-            class:active={notesMode}
-            onclick={() => (notesMode = !notesMode)}
-          >
-            <span>✎</span>
-            Notes {notesMode ? 'On' : 'Off'}
-          </button>
+            <button onclick={eraseCell}>
+              <span>⌫</span>
+              Erase
+            </button>
 
-          <button onclick={eraseCell}>
-            <span>⌫</span>
-            Erase
-          </button>
-
-          <button onclick={useHint} disabled={hints <= 0 || gameWon}>
-            <span>✦</span>
-            Hint ({hints})
-          </button>
-        </div>
-
-        <div class="game-tip">
-          <span class="tip-icon">✧</span>
-          <div>
-            <strong>Quick tip</strong>
-            <p>
-              Each row, column and 3 × 3 box must contain the numbers 1–9
-              without repetition.
-            </p>
+            <button onclick={useHint} disabled={hints <= 0 || gameWon}>
+              <span>✦</span>
+              Hint ({hints})
+            </button>
           </div>
-        </div>
-      </aside>
-    </div>
 
-    <footer class="game-footer">
-      <span>SCAN. CHOOSE. PLAY.</span>
-      <span>CHEZA SOCIAL</span>
-    </footer>
-  </div>
+          <div class="game-tip">
+            <span class="tip-icon">✧</span>
+            <div>
+              <strong>Quick tip</strong>
+              <p>
+                Each row, column and 3 × 3 box must contain the numbers 1–9
+                without repetition.
+              </p>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="game-footer">
+        <span>SCAN. CHOOSE. PLAY.</span>
+        <span>CHEZA SOCIAL</span>
+      </footer>
+    </div>
+  {/if}
 </div>
 
-{#if showNewGameModal}
+{#if showNewGameModal && sessionValid}
   <div class="modal-backdrop" role="presentation" onclick={(event) => {
     if (event.target === event.currentTarget) {
       showNewGameModal = false;
@@ -669,6 +776,7 @@
 
   .game-page {
     min-height: 100vh;
+    min-height: 100dvh;
     padding: 48px 20px 60px;
     color: #252820;
     background: #f7f5f0;
@@ -724,6 +832,7 @@
     justify-content: space-between;
     gap: 12px;
     margin-bottom: 22px;
+    flex-wrap: wrap;
   }
 
   .difficulty-selector {
@@ -772,6 +881,7 @@
     padding: 14px;
     background: #edeae2;
     border-radius: 8px;
+    min-width: 0;
   }
 
   .stat-label {
@@ -809,11 +919,17 @@
     align-items: start;
   }
 
+  .board-section {
+    min-width: 0;
+  }
+
   .board {
     display: grid;
     grid-template-columns: repeat(9, 1fr);
     width: 100%;
+    max-width: min(100%, 70vh);
     aspect-ratio: 1;
+    margin-inline: auto;
     overflow: hidden;
     border: 2px solid #252820;
     border-radius: 4px;
@@ -832,7 +948,7 @@
     color: #737b5a;
     background: #fff;
     cursor: pointer;
-    font-size: clamp(14px, 2.8vw, 25px);
+    font-size: clamp(13px, 2.8vw, 25px);
     font-weight: 500;
     position: relative;
   }
@@ -889,6 +1005,7 @@
     border: 1px solid #e7e4db;
     border-radius: 10px;
     background: #fff;
+    min-width: 0;
   }
 
   .controls-heading h2 {
@@ -1028,6 +1145,8 @@
   .game-footer {
     display: flex;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-top: 45px;
     padding-top: 18px;
     border-top: 1px solid #e7e4db;
@@ -1050,6 +1169,8 @@
   .modal {
     position: relative;
     width: min(100%, 380px);
+    max-height: calc(100dvh - 40px);
+    overflow-y: auto;
     padding: 32px;
     border-radius: 10px;
     background: #f7f5f0;
@@ -1105,30 +1226,146 @@
     font-size: 12px;
   }
 
-  @media (max-width: 700px) {
-    .game-page {
-      padding: 25px 14px 40px;
-    }
+  /* SESSION GATE */
+  .session-gate {
+    max-width: 520px;
+    margin: 40px auto;
+    padding: 40px 15px;
+    text-align: center;
+  }
 
+  .gate-spinner {
+    width: 34px;
+    height: 34px;
+    margin: 0 auto 20px;
+    border: 3px solid #e6e4da;
+    border-top-color: #737b5a;
+    border-radius: 50%;
+    animation: gate-spin .8s linear infinite;
+  }
+
+  @keyframes gate-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .session-gate p {
+    color: #77786f;
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
+
+  .gate-icon {
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 20px;
+    border-radius: 50%;
+    background: #f8eae4;
+    color: #a3543b;
+    font-size: 22px;
+    font-weight: 800;
+  }
+
+  .session-gate h1 {
+    margin: 16px 0 12px;
+    font-size: clamp(1.9rem, 5.5vw, 2.6rem);
+  }
+
+  .gate-copy {
+    max-width: 360px;
+    margin: 0 auto 22px;
+  }
+
+  .gate-button {
+    display: inline-block;
+    min-width: 170px;
+    padding: 14px 20px;
+    border: none;
+    border-radius: 12px;
+    background: #252820;
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 750;
+    cursor: pointer;
+    transition: background .2s;
+  }
+
+  .gate-button:hover {
+    background: #737b5a;
+  }
+
+  .gate-hint {
+    margin-top: 18px;
+    color: #99958a;
+    font-size: 0.78rem;
+  }
+
+  /* DEMO BANNER */
+  .demo-banner {
+    max-width: 1000px;
+    margin: 0 auto 20px;
+    padding: 12px 16px;
+    background: #f8efdb;
+    border: 1px solid #e0c6a0;
+    border-radius: 4px;
+    color: #80601d;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .demo-banner strong {
+    color: #5f440f;
+    letter-spacing: 1px;
+  }
+
+  .demo-banner a {
+    color: #80601d;
+    font-weight: 700;
+    text-decoration: underline;
+    margin-left: 6px;
+  }
+
+  /* Tablet-ish: switch to a single column */
+  @media (max-width: 900px) {
     .game-layout {
       grid-template-columns: 1fr;
-      gap: 20px;
+      gap: 22px;
+    }
+
+    .board {
+      max-width: min(100%, 560px);
     }
 
     .controls {
-      padding: 18px;
+      max-width: 560px;
+      margin-inline: auto;
+      width: 100%;
+    }
+  }
+
+  /* Small screens */
+  @media (max-width: 700px) {
+    .game-page {
+      padding: 22px 14px 40px;
     }
 
-    .stats {
-      gap: 6px;
+    .game-header {
+      margin-bottom: 22px;
     }
 
-    .stat {
-      padding: 10px;
+    .back-link {
+      margin-bottom: 18px;
     }
 
-    .stat strong {
-      font-size: 16px;
+    h1 {
+      margin: 6px 0;
+      font-size: clamp(38px, 10vw, 52px);
+    }
+
+    .game-header p {
+      font-size: 13px;
     }
 
     .game-toolbar {
@@ -1144,9 +1381,118 @@
       width: 100%;
     }
 
+    .stats {
+      gap: 6px;
+    }
+
+    .stat {
+      padding: 10px;
+    }
+
+    .stat strong {
+      font-size: 16px;
+    }
+
+    .progress-track {
+      margin-bottom: 20px;
+    }
+
+    .controls {
+      padding: 16px;
+    }
+
+    .controls-heading h2 {
+      font-size: 21px;
+      margin: 6px 0 14px;
+    }
+
+    .number-pad {
+      gap: 6px;
+    }
+
+    .number-pad button {
+      font-size: 22px;
+    }
+
+    .control-actions {
+      gap: 5px;
+      margin-top: 14px;
+    }
+
+    .control-actions button {
+      padding: 10px 4px;
+      font-size: 9px;
+    }
+
+    .game-tip {
+      margin-top: 16px;
+      padding: 12px;
+    }
+
+    .game-footer {
+      margin-top: 30px;
+    }
+
+    .modal {
+      padding: 24px 20px;
+    }
+  }
+
+  /* Very narrow screens (older phones) */
+  @media (max-width: 400px) {
+    .stats {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .stat {
+      padding: 10px 8px;
+    }
+
+    .stat-label {
+      font-size: 8px;
+      letter-spacing: 1px;
+    }
+
+    .stat strong {
+      font-size: 15px;
+    }
+
+    .difficulty-selector button,
+    .modal-difficulties button {
+      padding: 8px 10px;
+      font-size: 11px;
+    }
+
+    .number-pad button {
+      font-size: 20px;
+    }
+  }
+
+  /* Very short screens (landscape phones) */
+  @media (max-height: 600px) and (orientation: landscape) {
+    .game-page {
+      padding: 20px 20px 30px;
+    }
+
+    .game-header {
+      margin-bottom: 14px;
+    }
+
+    .back-link {
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: 36px;
+      margin: 4px 0;
+    }
+
+    .progress-track {
+      margin-bottom: 14px;
+    }
+
     .board {
-      max-width: 520px;
-      margin: 0 auto;
+      max-width: min(100%, 55vh);
     }
   }
 </style>

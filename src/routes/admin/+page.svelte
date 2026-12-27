@@ -24,6 +24,7 @@
   let mpesaReceipt = $state('');
   let paymentAmount = $state('2000');
   let paymentNotes = $state('');
+  let paymentEnabling = $state(false); // when opened from "needs attention" for a suspended venue
 
   // MONTHLY USAGE REPORT
   let reportVenueId = $state('');
@@ -33,9 +34,36 @@
   let reportError = $state('');
   let reportLoaded = $state(false);
 
+  // PORTFOLIO-LEVEL AGGREGATES (this month, all venues)
+  let monthEventsAllVenues = $state([]);
+  let monthEventsLoading = $state(false);
+  let monthEventsError = $state('');
+  let monthEventsLoaded = $state(false);
+
+  // LAST-14-DAYS ACTIVITY per venue (for "quiet" detection)
+  let recentPlaysByVenue = $state({}); // { [venue_id]: number }
+  let recentPlaysLoading = $state(false);
+  let recentPlaysLoaded = $state(false);
+
   function currentMonthValue() {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function currentMonthStart() {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  }
+
+  function currentMonthEnd() {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  }
+
+  function fourteenDaysAgo() {
+    const d = new Date();
+    d.setDate(d.getDate() - 14);
+    return d;
   }
 
   let reportVenue = $derived(
@@ -74,6 +102,130 @@
 
   let mostPlayedGame = $derived(gameBreakdown[0] || null);
 
+  // ── PORTFOLIO-LEVEL AGGREGATES ──
+  let monthPlays = $derived(
+    monthEventsAllVenues.filter((e) => e.event_type === 'game_start').length
+  );
+
+  let monthMostPlayedGame = $derived.by(() => {
+    const counts = {};
+    for (const event of monthEventsAllVenues) {
+      if (event.event_type !== 'game_start') continue;
+      const name = event.game_name || 'Other';
+      counts[name] = (counts[name] || 0) + 1;
+    }
+    const entries = Object.entries(counts)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    return entries[0] || null;
+  });
+
+  let activeVenuesThisMonth = $derived.by(() => {
+    const ids = new Set();
+    for (const event of monthEventsAllVenues) {
+      if (event.venue_id) ids.add(event.venue_id);
+    }
+    return ids.size;
+  });
+
+  let quietVenuesThisMonth = $derived.by(() => {
+    if (!monthEventsLoaded) return 0;
+    return Math.max(0, venues.length - activeVenuesThisMonth);
+  });
+
+  // ── NEEDS ATTENTION BUCKETS ──
+  let now = $derived(Date.now());
+
+  function subscriptionEndMs(venue) {
+    if (!venue.subscription_ends_at) return null;
+    return new Date(venue.subscription_ends_at).getTime();
+  }
+
+  let expiringSoon = $derived.by(() => {
+    if (!venues.length) return [];
+    const start = now;
+    const end = now + 7 * 24 * 60 * 60 * 1000;
+    return venues
+      .filter((v) => {
+        if (!v.manually_enabled) return false;
+        const ms = subscriptionEndMs(v);
+        return ms != null && ms >= start && ms <= end;
+      })
+      .sort((a, b) => subscriptionEndMs(a) - subscriptionEndMs(b));
+  });
+
+  let inGrace = $derived.by(() => {
+    if (!venues.length) return [];
+    const nowMs = now;
+    const graceWindow = 3 * 24 * 60 * 60 * 1000;
+    return venues
+      .filter((v) => {
+        if (!v.manually_enabled) return false;
+        const ms = subscriptionEndMs(v);
+        return ms != null && ms < nowMs && ms + graceWindow >= nowMs;
+      })
+      .sort((a, b) => subscriptionEndMs(a) - subscriptionEndMs(b));
+  });
+
+  let expiredLast30 = $derived.by(() => {
+    if (!venues.length) return [];
+    const nowMs = now;
+    const graceWindow = 3 * 24 * 60 * 60 * 1000;
+    const thirty = 30 * 24 * 60 * 60 * 1000;
+    return venues
+      .filter((v) => {
+        const ms = subscriptionEndMs(v);
+        if (ms == null) return false;
+        const graceEnd = ms + graceWindow;
+        return graceEnd < nowMs && graceEnd >= nowMs - thirty;
+      })
+      .sort((a, b) => subscriptionEndMs(b) - subscriptionEndMs(a));
+  });
+
+  let quietVenues = $derived.by(() => {
+    if (!venues.length || !recentPlaysLoaded) return [];
+    return venues
+      .filter((v) => {
+        const plays = recentPlaysByVenue[v.id] || 0;
+        return plays === 0;
+      })
+      .sort((a, b) => a.venue_name.localeCompare(b.venue_name));
+  });
+
+  let needsAttentionTotal = $derived(
+    expiringSoon.length + inGrace.length + expiredLast30.length + quietVenues.length
+  );
+
+  // ── REVENUE ──
+  let mrr = $derived.by(() => {
+    const nowMs = now;
+    const graceWindow = 3 * 24 * 60 * 60 * 1000;
+    let total = 0;
+    for (const v of venues) {
+      if (!v.manually_enabled) continue;
+      const ms = subscriptionEndMs(v);
+      if (ms == null) continue;
+      // Count Active + Grace venues
+      if (ms + graceWindow >= nowMs) {
+        total += Number(v.monthly_fee || 0);
+      }
+    }
+    return total;
+  });
+
+  let collectedThisMonth = $derived.by(() => {
+    const start = currentMonthStart().getTime();
+    const end = currentMonthEnd().getTime();
+    let total = 0;
+    for (const p of payments) {
+      const ms = new Date(p.paid_at).getTime();
+      if (ms >= start && ms < end) {
+        total += Number(p.amount || 0);
+      }
+    }
+    return total;
+  });
+
   onMount(async () => {
     await checkAdmin();
   });
@@ -100,7 +252,12 @@
     await Promise.all([loadVenues(), loadPayments()]);
     reportVenueId = venues[0]?.id || '';
 
-    if (reportVenueId) await loadUsageReport();
+    await Promise.all([
+      loadUsageReport(),
+      loadMonthEvents(),
+      loadRecentPlays()
+    ]);
+
     loading = false;
   }
 
@@ -130,10 +287,68 @@
     payments = data || [];
   }
 
+  async function loadMonthEvents() {
+    monthEventsLoading = true;
+    monthEventsError = '';
+    monthEventsLoaded = false;
+
+    const start = currentMonthStart();
+    const end = currentMonthEnd();
+
+    const { data, error: fetchError } = await supabase
+      .from('cs_usage_events')
+      .select('event_type, game_name, venue_id, created_at')
+      .gte('created_at', start.toISOString())
+      .lt('created_at', end.toISOString());
+
+    if (fetchError) {
+      monthEventsError = fetchError.message;
+      monthEventsLoading = false;
+      return;
+    }
+
+    monthEventsAllVenues = data || [];
+    monthEventsLoaded = true;
+    monthEventsLoading = false;
+  }
+
+  async function loadRecentPlays() {
+    recentPlaysLoading = true;
+    recentPlaysLoaded = false;
+
+    const since = fourteenDaysAgo();
+
+    const { data, error: fetchError } = await supabase
+      .from('cs_usage_events')
+      .select('venue_id')
+      .eq('event_type', 'game_start')
+      .gte('created_at', since.toISOString());
+
+    if (fetchError) {
+      console.error('Recent plays fetch error:', fetchError);
+      recentPlaysLoading = false;
+      return;
+    }
+
+    const counts = {};
+    for (const row of data || []) {
+      if (!row.venue_id) continue;
+      counts[row.venue_id] = (counts[row.venue_id] || 0) + 1;
+    }
+
+    recentPlaysByVenue = counts;
+    recentPlaysLoaded = true;
+    recentPlaysLoading = false;
+  }
+
   async function refreshDashboard() {
     error = '';
     await Promise.all([loadVenues(), loadPayments()]);
-    if (reportVenueId) await loadUsageReport();
+    await Promise.all([
+      loadUsageReport(),
+      loadMonthEvents(),
+      loadRecentPlays()
+    ]);
   }
 
   async function loadUsageReport() {
@@ -217,6 +432,8 @@
     reportLoaded = false;
 
     await generateQr(data);
+    // Auto-load the monthly report for the new venue.
+    if (reportVenueId) await loadUsageReport();
     saving = false;
   }
 
@@ -330,21 +547,46 @@
     const paidVenueName = paymentVenue.venue_name;
     closePaymentForm();
     await Promise.all([loadVenues(), loadPayments()]);
+    await Promise.all([loadMonthEvents(), loadRecentPlays()]);
     success = `Payment confirmed. ${paidVenueName}'s subscription has been activated or renewed.`;
     paymentSaving = false;
+  }
+
+  async function toggleVenueEnabled(venue) {
+    error = '';
+    success = '';
+    const newState = !venue.manually_enabled;
+
+    const { data, error: rpcError } = await supabase.rpc(
+      'cs_set_venue_enabled',
+      { p_venue_id: venue.id, p_enabled: newState }
+    );
+
+    if (rpcError) {
+      error = rpcError.message;
+      return;
+    }
+    if (!data?.ok) {
+      error = 'Could not update the venue.';
+      return;
+    }
+
+    await loadVenues();
+    success = newState
+      ? `${venue.venue_name} has been reactivated.`
+      : `${venue.venue_name} has been suspended.`;
   }
 
   function subscriptionStatus(venue) {
     if (!venue.manually_enabled) return 'Suspended';
     if (!venue.subscription_ends_at) return 'Not activated';
 
-    const now = new Date();
-    const end = new Date(venue.subscription_ends_at);
-    const graceEnd = new Date(end);
-    graceEnd.setDate(graceEnd.getDate() + 3);
+    const nowMs = Date.now();
+    const end = new Date(venue.subscription_ends_at).getTime();
+    const graceEnd = end + 3 * 24 * 60 * 60 * 1000;
 
-    if (end >= now) return 'Active';
-    if (graceEnd >= now) return 'Grace period';
+    if (end >= nowMs) return 'Active';
+    if (graceEnd >= nowMs) return 'Grace period';
     return 'Expired';
   }
 
@@ -371,6 +613,12 @@
 
   function venueNameFor(venueId) {
     return venues.find((venue) => venue.id === venueId)?.venue_name || 'Unknown venue';
+  }
+
+  function daysUntil(date) {
+    if (!date) return null;
+    const ms = new Date(date).getTime() - Date.now();
+    return Math.ceil(ms / (24 * 60 * 60 * 1000));
   }
 
   async function logout() {
@@ -408,6 +656,52 @@
       {#if error}<div class="alert error-alert">{error}</div>{/if}
       {#if success}<div class="alert success-alert">{success}</div>{/if}
 
+      <!-- THIS MONTH AT A GLANCE -->
+      <section class="glance-section">
+        <div class="glance-heading">
+          <div class="eyebrow">THIS MONTH AT A GLANCE</div>
+          <h2>{reportMonthLabel}</h2>
+        </div>
+
+        {#if monthEventsLoading}
+          <p class="glance-loading">Loading monthly activity…</p>
+        {:else if monthEventsError}
+          <div class="alert error-alert">{monthEventsError}</div>
+        {:else}
+          <div class="glance-grid">
+            <div class="glance-card">
+              <span>Game plays this month</span>
+              <strong>{monthPlays}</strong>
+              <small>across all venues</small>
+            </div>
+
+            <div class="glance-card">
+              <span>Most played game</span>
+              <strong class="glance-text">
+                {monthMostPlayedGame ? monthMostPlayedGame.name : 'No plays yet'}
+              </strong>
+              {#if monthMostPlayedGame}
+                <small>{monthMostPlayedGame.count} {monthMostPlayedGame.count === 1 ? 'play' : 'plays'}</small>
+              {:else}
+                <small>—</small>
+              {/if}
+            </div>
+
+            <div class="glance-card">
+              <span>Active venues this month</span>
+              <strong>{activeVenuesThisMonth}</strong>
+              <small>of {venues.length} {venues.length === 1 ? 'venue' : 'venues'}</small>
+            </div>
+
+            <div class="glance-card" class:glance-warn={quietVenuesThisMonth > 0}>
+              <span>Quiet venues this month</span>
+              <strong>{quietVenuesThisMonth}</strong>
+              <small>{quietVenuesThisMonth === 0 ? 'all venues have played' : 'no activity yet'}</small>
+            </div>
+          </div>
+        {/if}
+      </section>
+
       <section class="stats-grid">
         <div class="stat-card"><span>Total venues</span><strong>{venues.length}</strong></div>
         <div class="stat-card">
@@ -415,6 +709,99 @@
           <strong>{venues.filter((venue) => subscriptionStatus(venue) === 'Active').length}</strong>
         </div>
         <div class="stat-card"><span>Total payments recorded</span><strong>{payments.length}</strong></div>
+        <div class="stat-card">
+          <span>MRR</span>
+          <strong>{formatMoney(mrr)}</strong>
+        </div>
+        <div class="stat-card">
+          <span>Collected this month</span>
+          <strong>{formatMoney(collectedThisMonth)}</strong>
+        </div>
+      </section>
+
+      <!-- NEEDS ATTENTION -->
+      <section class="attention-section">
+        <div class="attention-heading">
+          <div>
+            <div class="eyebrow">NEEDS ATTENTION</div>
+            <h2>The call list</h2>
+          </div>
+          {#if needsAttentionTotal > 0}
+            <span class="attention-count">{needsAttentionTotal}</span>
+          {/if}
+        </div>
+
+        {#if venues.length === 0}
+          <p class="attention-empty">Register your first venue to see who needs attention.</p>
+        {:else if needsAttentionTotal === 0 && recentPlaysLoaded}
+          <p class="attention-empty">Nothing urgent right now. Everyone's active and paid up.</p>
+        {:else}
+          <div class="attention-grid">
+            {#if expiringSoon.length > 0}
+              <div class="attention-bucket">
+                <h3>Expiring in 7 days <span>{expiringSoon.length}</span></h3>
+                <ul>
+                  {#each expiringSoon as venue (venue.id)}
+                    <li>
+                      <button class="attention-link" onclick={() => openPaymentForm(venue)}>
+                        {venue.venue_name}
+                        <small>{daysUntil(venue.subscription_ends_at) ?? 0}d left</small>
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
+
+            {#if inGrace.length > 0}
+              <div class="attention-bucket attention-urgent">
+                <h3>In grace period <span>{inGrace.length}</span></h3>
+                <ul>
+                  {#each inGrace as venue (venue.id)}
+                    <li>
+                      <button class="attention-link" onclick={() => openPaymentForm(venue)}>
+                        {venue.venue_name}
+                        <small>expired {Math.abs(daysUntil(venue.subscription_ends_at) ?? 0)}d ago</small>
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
+
+            {#if expiredLast30.length > 0}
+              <div class="attention-bucket">
+                <h3>Expired in last 30 days <span>{expiredLast30.length}</span></h3>
+                <ul>
+                  {#each expiredLast30 as venue (venue.id)}
+                    <li>
+                      <button class="attention-link" onclick={() => openPaymentForm(venue)}>
+                        {venue.venue_name}
+                        <small>ended {formatDate(venue.subscription_ends_at)}</small>
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
+
+            {#if quietVenues.length > 0}
+              <div class="attention-bucket">
+                <h3>Quiet 14+ days <span>{quietVenues.length}</span></h3>
+                <ul>
+                  {#each quietVenues as venue (venue.id)}
+                    <li>
+                      <button class="attention-link" onclick={() => openPaymentForm(venue)}>
+                        {venue.venue_name}
+                        <small>no plays in 14 days</small>
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
+          </div>
+        {/if}
       </section>
 
       <section class="report-section" id="monthly-report">
@@ -630,6 +1017,11 @@
                       <div class="table-actions">
                         <button class="table-action" onclick={() => openPaymentForm(venue)}>Record payment</button>
                         <button class="table-action" onclick={() => generateQr(venue)}>Generate QR</button>
+                        <button
+                          class="table-action"
+                          class:table-action-danger={venue.manually_enabled}
+                          onclick={() => toggleVenueEnabled(venue)}
+                        >{venue.manually_enabled ? 'Suspend' : 'Reactivate'}</button>
                       </div>
                     </td>
                   </tr>
@@ -713,8 +1105,8 @@
   :global(*) { box-sizing: border-box; }
   button { font: inherit; cursor: pointer; }
   button:disabled { opacity: .6; cursor: not-allowed; }
-  .loading-screen { min-height: 100vh; display: grid; place-items: center; color: #737b5a; }
-  .admin-page { min-height: 100vh; }
+  .loading-screen { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; color: #737b5a; }
+  .admin-page { min-height: 100vh; min-height: 100dvh; }
   .admin-header { height: 76px; padding: 0 6%; display: flex; align-items: center; justify-content: space-between; background: #fff; border-bottom: 1px solid #e9e6dd; }
   .brand { color: #252820; text-decoration: none; font-size: 25px; font-weight: 700; letter-spacing: -1.5px; }
   .brand span, .print-brand span { color: #737b5a; }
@@ -727,7 +1119,7 @@
   h1, h2, h3 { font-family: 'DM Serif Display', Georgia, serif; font-weight: 400; }
   h1 { font-size: 42px; margin: 10px 0; }
   .page-heading p, .panel-heading p, .venues-heading p, .panel-description { color: #77786f; font-size: 14px; line-height: 1.7; }
-  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 28px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 28px; }
   .stat-card { padding: 24px; background: #fff; border: 1px solid #e9e6dd; border-radius: 5px; }
   .stat-card span { display: block; color: #77786f; font-size: 12px; margin-bottom: 12px; }
   .stat-card strong { font-family: 'DM Serif Display', Georgia, serif; font-size: 27px; font-weight: 400; }
@@ -760,6 +1152,38 @@
   .secondary-button:hover { background: #f7f5f0; }
   .text-button { border: 0; background: transparent; color: #737b5a; margin-top: 16px; font-size: 12px; }
   .generating-message { color: #737b5a; font-size: 12px; text-align: center; }
+
+  /* THIS MONTH AT A GLANCE */
+  .glance-section { margin-bottom: 28px; padding: 26px; background: #fff; border: 1px solid #e9e6dd; border-radius: 5px; }
+  .glance-heading { margin-bottom: 18px; }
+  .glance-heading h2 { font-family: 'DM Serif Display', Georgia, serif; font-size: 23px; font-weight: 400; margin: 6px 0 0; }
+  .glance-loading, .glance-empty { color: #77786f; font-size: 13px; }
+  .glance-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+  .glance-card { padding: 18px; background: #f7f5f0; border-radius: 4px; }
+  .glance-card span { display: block; color: #77786f; font-size: 11px; margin-bottom: 10px; }
+  .glance-card strong { display: block; font-family: 'DM Serif Display', Georgia, serif; font-size: 26px; font-weight: 400; line-height: 1.1; }
+  .glance-card strong.glance-text { font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+  .glance-card small { display: block; color: #88897f; font-size: 11px; margin-top: 8px; }
+  .glance-card.glance-warn { background: #f8efdb; }
+  .glance-card.glance-warn strong { color: #80601d; }
+
+  /* NEEDS ATTENTION */
+  .attention-section { margin-bottom: 36px; padding: 26px; background: #fff; border: 1px solid #e9e6dd; border-radius: 5px; }
+  .attention-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; gap: 12px; }
+  .attention-heading h2 { font-family: 'DM Serif Display', Georgia, serif; font-size: 23px; font-weight: 400; margin: 6px 0 0; }
+  .attention-count { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; padding: 0 10px; border-radius: 20px; background: #b96d4e; color: #fff; font-size: 12px; font-weight: 700; }
+  .attention-empty { color: #77786f; font-size: 13px; line-height: 1.6; margin: 0; }
+  .attention-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .attention-bucket { padding: 18px; border: 1px solid #e9e6dd; border-radius: 4px; background: #fbfaf7; }
+  .attention-bucket.attention-urgent { border-color: #e0c6a0; background: #f8efdb; }
+  .attention-bucket h3 { font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #55564e; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: center; }
+  .attention-bucket h3 span { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 20px; background: #737b5a; color: #fff; letter-spacing: 0; }
+  .attention-bucket ul { list-style: none; margin: 0; padding: 0; }
+  .attention-bucket li { border-top: 1px solid #eeece5; }
+  .attention-bucket li:first-child { border-top: 0; }
+  .attention-link { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border: 0; background: transparent; text-align: left; color: #252820; font-size: 13px; font-weight: 600; }
+  .attention-link:hover { color: #737b5a; }
+  .attention-link small { color: #88897f; font-size: 11px; font-weight: 400; text-align: right; flex-shrink: 0; }
 
   /* MONTHLY REPORT */
   .report-section { margin: 30px 0 45px; padding: 28px; background: #fff; border: 1px solid #e9e6dd; border-radius: 5px; }
@@ -801,13 +1225,14 @@
   td { padding: 17px 15px; border-top: 1px solid #eeece5; font-size: 12px; white-space: nowrap; }
   td strong, td small { display: block; }
   td small { color: #88897f; margin-top: 5px; }
-  .table-actions { display: flex; gap: 12px; align-items: center; }
+  .table-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .status { display: inline-block; border-radius: 20px; padding: 6px 10px; background: #eee; color: #555; font-size: 10px; font-weight: 700; }
   .status.active { background: #e8efe5; color: #42643d; }
   .status.grace { background: #f8efdb; color: #8b671d; }
   .status.expired { background: #f7e7e2; color: #a13e2c; }
   .table-action { border: 0; background: transparent; color: #737b5a; font-size: 12px; font-weight: 700; padding: 0; }
   .table-action:hover { text-decoration: underline; }
+  .table-action.table-action-danger { color: #a13e2c; }
   .empty-state { background: #fff; border: 1px solid #e9e6dd; padding: 35px; text-align: center; }
   .empty-state p { color: #77786f; font-size: 13px; }
   .alert { padding: 13px 16px; margin-bottom: 20px; border-radius: 4px; font-size: 13px; line-height: 1.5; }
@@ -817,7 +1242,7 @@
 
   /* PAYMENT MODAL */
   .modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(37, 40, 32, .55); display: grid; place-items: center; padding: 20px; overflow-y: auto; }
-  .payment-modal { position: relative; width: 100%; max-width: 460px; max-height: calc(100vh - 40px); overflow-y: auto; background: #fff; padding: 34px; border-radius: 6px; }
+  .payment-modal { position: relative; width: 100%; max-width: 460px; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; background: #fff; padding: 34px; border-radius: 6px; }
   .payment-modal h2 { font-family: 'DM Serif Display', Georgia, serif; font-size: 30px; font-weight: 400; margin: 10px 0; }
   .modal-intro { color: #77786f; font-size: 13px; line-height: 1.6; margin-bottom: 22px; }
   .modal-close { position: absolute; top: 15px; right: 17px; border: 0; background: transparent; color: #77786f; font-size: 26px; }
@@ -831,6 +1256,8 @@
   @media (max-width: 800px) {
     .content-grid { grid-template-columns: 1fr; }
     .stats-grid { grid-template-columns: 1fr; }
+    .glance-grid { grid-template-columns: 1fr 1fr; }
+    .attention-grid { grid-template-columns: 1fr; }
     .dashboard { padding: 35px 18px; }
     .admin-header { padding: 0 18px; }
     .admin-label { display: none; }
@@ -846,6 +1273,7 @@
     .venues-heading { align-items: flex-start; gap: 12px; }
     .payment-modal { padding: 28px 22px; }
     .table-actions { flex-direction: column; align-items: flex-start; }
+    .glance-grid { grid-template-columns: 1fr; }
   }
 
   /* PRINT ONLY THE MONTHLY REPORT WHEN THE ADMIN CHOOSES DOWNLOAD PDF */

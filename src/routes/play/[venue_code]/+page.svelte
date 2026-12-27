@@ -7,31 +7,77 @@
   let loading = $state(true);
   let error = $state('');
   let venue = $state(null);
+  let sessionToken = $state('');
+  let sessionExpiresAt = $state('');
 
   onMount(async () => {
     const venueCode = page.params.venue_code;
 
-    const { data, error: accessError } = await supabase.rpc(
-      'cs_get_venue_access',
-      { p_venue_code: venueCode }
-    );
-
-    if (accessError) {
-      console.error(accessError);
-      error = 'We could not verify this venue right now. Please try again.';
+    if (!venueCode) {
+      error = 'The venue code is missing. Please scan the venue QR code again.';
       loading = false;
       return;
     }
 
-    if (!data?.found) {
-      error = 'We could not find this venue. Please check the QR code.';
-      loading = false;
-      return;
-    }
+    try {
+      const { data, error: sessionError } = await supabase.rpc(
+        'cs_start_player_session',
+        { p_venue_code: venueCode }
+      );
 
-    venue = data;
-    loading = false;
+      if (sessionError) {
+        console.error('Session creation error:', sessionError);
+        error = 'We could not verify this venue right now. Please try again.';
+        loading = false;
+        return;
+      }
+
+      if (!data?.found) {
+        error = 'We could not find this venue. Please check the QR code.';
+        loading = false;
+        return;
+      }
+
+      venue = {
+        venue_name: data.venue_name,
+        venue_code: data.venue_code,
+        access_allowed: data.access_allowed,
+        access_status: data.access_status
+      };
+
+      if (!data.success || !data.access_allowed) {
+        loading = false;
+        return;
+      }
+
+      sessionToken = data.session_token;
+      sessionExpiresAt = data.expires_at;
+
+      // Save the session for this venue in this browser.
+      localStorage.setItem(
+        `cheza_session_${venueCode.toUpperCase()}`,
+        sessionToken
+      );
+
+      localStorage.setItem(
+        `cheza_session_expiry_${venueCode.toUpperCase()}`,
+        sessionExpiresAt
+      );
+
+      loading = false;
+
+    } catch (err) {
+      console.error('Unexpected error:', err);
+      error = 'Something went wrong while connecting. Please try again.';
+      loading = false;
+    }
   });
+
+  const gamesUrl = $derived(
+    venue && sessionToken
+      ? `/?venue=${encodeURIComponent(venue.venue_code)}&session=${encodeURIComponent(sessionToken)}`
+      : '/'
+  );
 </script>
 
 <svelte:head>
@@ -51,6 +97,7 @@
       <section class="state-card">
         <div class="loader"></div>
         <p>Connecting you to Cheza Social...</p>
+        <small>Preparing your four-hour play session.</small>
       </section>
 
     {:else if error}
@@ -97,7 +144,7 @@
         </div>
       </section>
 
-    {:else if venue}
+    {:else if venue && sessionToken}
       <section class="welcome-section">
         <div class="eyebrow">WELCOME TO CHEZA SOCIAL</div>
 
@@ -123,10 +170,13 @@
           </div>
         {/if}
 
-        <a
-          href={`/?venue=${encodeURIComponent(venue.venue_code)}`}
-          class="play-button"
-        >
+        <div class="session-notice">
+          <span class="session-dot"></span>
+          YOUR PLAY SESSION IS ACTIVE
+          <strong>4 HOURS</strong>
+        </div>
+
+        <a href={gamesUrl} class="play-button">
           Explore games <span>→</span>
         </a>
 
@@ -205,7 +255,7 @@
     gap: 8px;
     padding: 23px;
     max-width: 350px;
-    margin: 0 auto 25px;
+    margin: 0 auto 20px;
     background: #edece4;
     border: 1px solid #e5e2d9;
   }
@@ -238,6 +288,32 @@
     color: #80601d;
     font-size: 11px;
     line-height: 1.6;
+  }
+
+  .session-notice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    margin: 0 auto 23px;
+    color: #737b5a;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+  }
+
+  .session-notice strong {
+    padding: 5px 8px;
+    background: #e9ebdf;
+    border-radius: 2px;
+    font-size: 10px;
+  }
+
+  .session-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #737b5a;
   }
 
   .play-button {
@@ -301,6 +377,11 @@
     color: #77786f;
     font-size: 13px;
     line-height: 1.8;
+  }
+
+  .state-card small {
+    color: #99998e;
+    font-size: 11px;
   }
 
   .state-card button {

@@ -1,12 +1,83 @@
-
 <script>
   import { onMount, onDestroy } from 'svelte';
   import { page } from '$app/state';
   import { supabase } from '$lib/supabaseClient.js';
 
   const venueCode = page.url.searchParams.get('venue') || '';
+  const sessionToken = page.url.searchParams.get('session') || '';
+  const demoMode = page.url.searchParams.get('demo') === '1';
+
+  // ── SESSION GATE (additive only; existing flow untouched) ──
+  // Plain `let` — this file is in legacy (non-runes) mode because the
+  // existing component uses `$:` reactive statements.
+  let sessionChecked = false;
+  let sessionValid = false;
+  let sessionError = '';
+
+  function sessionReasonMessage(reason) {
+    switch (reason) {
+      case 'session_not_found':
+      case 'session_expired':
+        return 'Your play session has ended. Please scan the venue QR code again to keep playing.';
+      case 'suspended':
+        return 'Cheza Social is temporarily unavailable at this venue. Please speak to the team.';
+      case 'not_activated':
+        return 'Cheza Social has not been activated at this venue yet.';
+      case 'expired':
+        return "This venue's Cheza Social subscription has expired. Please speak to the team.";
+      default:
+        return 'We could not verify your play session. Please scan the venue QR code again.';
+    }
+  }
+
+  async function checkSession() {
+    sessionChecked = false;
+    sessionValid = false;
+    sessionError = '';
+
+    // Demo mode: skip validation entirely
+    if (demoMode) {
+      sessionValid = true;
+      sessionChecked = true;
+      return;
+    }
+
+    if (!sessionToken) {
+      sessionError = 'Please scan the venue QR code to start a play session.';
+      sessionChecked = true;
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase.rpc(
+        'cs_validate_player_session',
+        { p_session_token: sessionToken }
+      );
+
+      if (error) {
+        console.error('Session validation error:', error);
+        sessionError = 'We could not verify your play session. Please scan the venue QR code again.';
+        sessionChecked = true;
+        return;
+      }
+
+      if (!data?.valid) {
+        sessionError = sessionReasonMessage(data?.reason);
+        sessionChecked = true;
+        return;
+      }
+
+      sessionValid = true;
+      sessionChecked = true;
+    } catch (err) {
+      console.error('Unexpected session validation error:', err);
+      sessionError = 'We could not verify your play session. Please scan the venue QR code again.';
+      sessionChecked = true;
+    }
+  }
 
   async function recordTriviaStart() {
+    if (demoMode) return;
     if (!venueCode) return;
 
     const { error } = await supabase.rpc('cs_record_game_start', {
@@ -20,7 +91,7 @@
   }
 
   const QUESTION_COUNT = 10;
-  const QUESTION_TIME = 5;
+  const QUESTION_TIME = 10;
   const FEEDBACK_TIME = 1500;
   const STORAGE_KEY = 'cheza-trivia-used-v2';
 
@@ -155,6 +226,32 @@
   let timerId = null;
   let advanceTimer = null;
 
+  // MULTIPLAYER STATE
+  const MULTIPLAYER_TIME = 15;
+  let mpNickname = '';
+  let mpJoinCode = '';
+  let mpError = '';
+  let mpLoading = false;
+  let mpRoom = null;
+  let mpPlayer = null;
+  let mpToken = null;
+  let mpIsHost = false;
+  let mpPlayers = [];
+  let mpAnswers = [];
+  let mpQuestion = null;
+  let mpQuestionIndex = -1;
+  let mpSelectedAnswer = null;
+  let mpFeedback = null;
+  let mpSecondsLeft = MULTIPLAYER_TIME;
+  let mpChannel = null;
+  let mpTimerId = null;
+  let mpAdvanceStarted = false;
+  let mpDeadline = null;
+
+  $: mpMyAnswer = mpAnswers.find(a => a.player_id === mpPlayer?.id && a.question_index === mpQuestionIndex);
+  $: mpAnsweredCount = mpAnswers.filter(a => a.question_index === mpQuestionIndex).length;
+  $: mpLeaderboard = [...mpPlayers].sort((a, b) => b.score - a.score || a.nickname.localeCompare(b.nickname));
+
   $: currentQuestion = questions[currentIndex];
   $: progress = questions.length
     ? ((currentIndex + (answered ? 1 : 0)) / QUESTION_COUNT) * 100
@@ -173,10 +270,13 @@
     } catch (error) {
       console.warn('Could not load trivia history:', error);
     }
+
+    checkSession();
   });
 
   onDestroy(() => {
     stopTimers();
+    clearMultiplayerSubscription();
   });
 
   function saveHistory() {
@@ -278,7 +378,6 @@
     roundNumber += 1;
     screen = 'playing';
 
-    // Record one game start for each round when launched from a venue QR code.
     recordTriviaStart();
 
     startTimer();
@@ -353,6 +452,184 @@
     if (score >= 4) return 'There were a few tricky ones in there. Give it another go.';
     return 'Every round is a chance to learn something new.';
   }
+
+  // MULTIPLAYER
+  function createPlayerToken() {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function buildMultiplayerQuestions(selectedCategory) {
+    const bank = questionBank[selectedCategory];
+    const easy = shuffle(bank.filter(q => q.difficulty === 'Easy'));
+    const medium = shuffle(bank.filter(q => q.difficulty === 'Medium'));
+    const hard = shuffle(bank.filter(q => q.difficulty === 'Hard'));
+    return shuffle([...easy.slice(0, 3), ...medium.slice(0, 4), ...hard.slice(0, 3)]);
+  }
+
+  function stopMultiplayerTimer() {
+    if (mpTimerId !== null) { clearInterval(mpTimerId); mpTimerId = null; }
+  }
+
+  function clearMultiplayerSubscription() {
+    stopMultiplayerTimer();
+    if (mpChannel) { supabase.removeChannel(mpChannel); mpChannel = null; }
+  }
+
+  function setMultiplayerError(error) {
+    mpError = error?.message || String(error);
+    console.error('Trivia multiplayer:', error);
+  }
+
+  async function loadMultiplayerData() {
+    if (!mpRoom) return;
+    const [playersResult, answersResult] = await Promise.all([
+      supabase.from('cs_trivia_players')
+        .select('id, room_id, nickname, score, is_host, joined_at, last_seen')
+        .eq('room_id', mpRoom.id).order('joined_at', { ascending: true }),
+      supabase.from('cs_trivia_answers')
+        .select('id, player_id, question_index, is_correct, points')
+        .eq('room_id', mpRoom.id)
+    ]);
+    if (playersResult.error) console.error(playersResult.error);
+    else mpPlayers = playersResult.data || [];
+    if (answersResult.error) console.error(answersResult.error);
+    else mpAnswers = answersResult.data || [];
+  }
+
+  function startMultiplayerClock() {
+    stopMultiplayerTimer();
+    if (!mpDeadline) return;
+    mpAdvanceStarted = false;
+    const tick = async () => {
+      mpSecondsLeft = Math.max(0, Math.ceil((new Date(mpDeadline).getTime() - Date.now()) / 1000));
+      if (mpSecondsLeft === 0 && mpIsHost && !mpAdvanceStarted) {
+        mpAdvanceStarted = true;
+        stopMultiplayerTimer();
+        await advanceMultiplayerQuestion();
+      }
+    };
+    tick();
+    mpTimerId = setInterval(tick, 250);
+  }
+
+  async function connectToMultiplayerRoom() {
+    if (!mpRoom) return;
+    clearMultiplayerSubscription();
+    mpChannel = supabase.channel(`trivia-room-${mpRoom.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cs_trivia_rooms', filter: `id=eq.${mpRoom.id}` }, async payload => {
+        if (!payload.new?.id) return;
+        const updated = payload.new;
+        const changedQuestion = updated.question_index !== mpQuestionIndex;
+        mpRoom = updated;
+        mpQuestionIndex = updated.question_index;
+        mpQuestion = updated.current_question;
+        mpDeadline = updated.question_deadline;
+        if (updated.status === 'finished') {
+          stopMultiplayerTimer(); await loadMultiplayerData(); screen = 'mp-results';
+        } else if (updated.status === 'playing') {
+          screen = 'mp-playing';
+          if (changedQuestion) { mpSelectedAnswer = null; mpFeedback = null; await loadMultiplayerData(); }
+          startMultiplayerClock();
+        } else if (updated.status === 'waiting') screen = 'mp-lobby';
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cs_trivia_players', filter: `room_id=eq.${mpRoom.id}` }, loadMultiplayerData)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cs_trivia_answers', filter: `room_id=eq.${mpRoom.id}` }, loadMultiplayerData)
+      .subscribe();
+    await loadMultiplayerData();
+    mpQuestionIndex = mpRoom.question_index ?? -1;
+    mpQuestion = mpRoom.current_question;
+    mpDeadline = mpRoom.question_deadline;
+    if (mpRoom.status === 'playing') { screen = 'mp-playing'; startMultiplayerClock(); }
+    else if (mpRoom.status === 'finished') { screen = 'mp-results'; }
+    else screen = 'mp-lobby';
+  }
+
+  async function createMultiplayerRoom(selectedCategory) {
+    if (mpLoading) return;
+    if (!mpNickname.trim()) { mpError = 'Enter your nickname first.'; return; }
+    mpLoading = true; mpError = '';
+    try {
+      const token = createPlayerToken();
+      const selectedQuestions = buildMultiplayerQuestions(selectedCategory);
+      const { data, error } = await supabase.rpc('cs_trivia_create_room', {
+        p_nickname: mpNickname.trim(), p_token: token,
+        p_category: selectedCategory, p_questions: selectedQuestions,
+        p_venue_code: venueCode || null
+      });
+      if (error) throw error;
+      mpRoom = { id: data.room_id, room_code: data.room_code, status: 'waiting', category: selectedCategory, question_index: -1, current_question: null };
+      mpPlayer = { id: data.player_id, nickname: data.nickname };
+      mpToken = data.player_token; mpIsHost = true;
+      await recordTriviaStart();
+      await connectToMultiplayerRoom();
+    } catch (error) { setMultiplayerError(error); }
+    finally { mpLoading = false; }
+  }
+
+  async function joinMultiplayerRoom() {
+    if (mpLoading) return;
+    if (!mpNickname.trim() || !mpJoinCode.trim()) { mpError = 'Enter your nickname and the six-digit room code.'; return; }
+    if (!/^\d{6}$/.test(mpJoinCode.trim())) { mpError = 'Room codes have six digits.'; return; }
+    mpLoading = true; mpError = '';
+    try {
+      const token = createPlayerToken();
+      const { data, error } = await supabase.rpc('cs_trivia_join_room', {
+        p_room_code: mpJoinCode.trim(), p_nickname: mpNickname.trim(), p_token: token
+      });
+      if (error) throw error;
+      const { data: room, error: roomError } = await supabase.from('cs_trivia_rooms').select('*').eq('id', data.room_id).single();
+      if (roomError) throw roomError;
+      mpRoom = room; mpPlayer = { id: data.player_id, nickname: data.nickname };
+      mpToken = data.player_token; mpIsHost = false;
+      await connectToMultiplayerRoom();
+    } catch (error) { setMultiplayerError(error); }
+    finally { mpLoading = false; }
+  }
+
+  async function startMultiplayerGame() {
+    if (!mpIsHost || !mpRoom || mpLoading || mpPlayers.length < 2) return;
+    mpLoading = true; mpError = '';
+    try {
+      const { error } = await supabase.rpc('cs_trivia_start_room', { p_room_id: mpRoom.id, p_player_id: mpPlayer.id, p_token: mpToken });
+      if (error) throw error;
+      const { data, error: readError } = await supabase.from('cs_trivia_rooms').select('*').eq('id', mpRoom.id).single();
+      if (readError) throw readError;
+      mpRoom = data; mpQuestion = data.current_question; mpQuestionIndex = data.question_index; mpDeadline = data.question_deadline;
+      screen = 'mp-playing'; await loadMultiplayerData(); startMultiplayerClock();
+    } catch (error) { setMultiplayerError(error); }
+    finally { mpLoading = false; }
+  }
+
+  async function submitMultiplayerAnswer(index) {
+    if (mpSelectedAnswer !== null || !mpRoom || !mpPlayer || mpSecondsLeft <= 0) return;
+    mpSelectedAnswer = index; mpError = '';
+    const { data, error } = await supabase.rpc('cs_trivia_submit_answer', {
+      p_room_id: mpRoom.id, p_player_id: mpPlayer.id, p_token: mpToken, p_answer_index: index
+    });
+    if (error) { mpSelectedAnswer = null; setMultiplayerError(error); return; }
+    mpFeedback = data; await loadMultiplayerData();
+  }
+
+  async function advanceMultiplayerQuestion() {
+    if (!mpIsHost || !mpRoom || !mpPlayer) return;
+    const { error } = await supabase.rpc('cs_trivia_next_question', { p_room_id: mpRoom.id, p_player_id: mpPlayer.id, p_token: mpToken });
+    if (error) { setMultiplayerError(error); return; }
+    const { data, error: readError } = await supabase.from('cs_trivia_rooms').select('*').eq('id', mpRoom.id).single();
+    if (readError) { setMultiplayerError(readError); return; }
+    mpRoom = data; mpQuestion = data.current_question; mpQuestionIndex = data.question_index; mpDeadline = data.question_deadline;
+    if (data.status === 'finished') { screen = 'mp-results'; stopMultiplayerTimer(); }
+    else { mpSelectedAnswer = null; mpFeedback = null; await loadMultiplayerData(); startMultiplayerClock(); }
+  }
+
+  function leaveMultiplayerRoom() {
+    clearMultiplayerSubscription();
+    mpRoom = null; mpPlayer = null; mpToken = null; mpIsHost = false;
+    mpPlayers = []; mpAnswers = []; mpQuestion = null; mpSelectedAnswer = null;
+    mpFeedback = null; mpQuestionIndex = -1; mpDeadline = null; mpError = '';
+    screen = 'categories';
+  }
 </script>
 
 <svelte:head>
@@ -363,183 +640,313 @@
 <div class="trivia-page">
   <div class="game-shell">
 
-    {#if screen === 'categories'}
-      <section class="intro-screen">
-        <div class="eyebrow"><span></span> CHEZA SOCIAL PRESENTS</div>
-
-        <h1>Let's test<br /><em>what you know.</em></h1>
-
-        <p class="intro-copy">
-          Ten questions. Five seconds each. Three difficulty levels.
-          Pick your category and see how much you know.
-        </p>
-
-        <div class="round-info">
-          <div><strong>10</strong><span>Questions</span></div>
-          <div><strong>05</strong><span>Seconds each</span></div>
-          <div><strong>50</strong><span>Questions per category</span></div>
-        </div>
-
-        <div class="category-heading">
-          <span>01 / CHOOSE YOUR CATEGORY</span>
-          <p>Where shall we start?</p>
-        </div>
-
-        <div class="category-grid">
-          <button class="category-card universal-card" onclick={() => chooseCategory('universal')}>
-            <span class="category-number">01</span>
-            <span class="category-icon">🌍</span>
-            <span class="category-title">Universal Trivia</span>
-            <span class="category-description">From pop culture to science, history and everything in between.</span>
-            <span class="category-bottom">PLAY THIS CATEGORY <span>↗</span></span>
-          </button>
-
-          <button class="category-card kenya-card" onclick={() => chooseCategory('kenyan')}>
-            <span class="category-number">02</span>
-            <span class="category-icon">🇰🇪</span>
-            <span class="category-title">Kenyan Trivia</span>
-            <span class="category-description">How well do you know Kenya? Let's find out.</span>
-            <span class="category-bottom">CHEZA SASA <span>↗</span></span>
-          </button>
-        </div>
-
-        <p class="fresh-note">Fresh questions every round. You have five seconds to answer each one.</p>
+    {#if !sessionChecked}
+      <section class="session-gate">
+        <div class="gate-spinner"></div>
+        <p>Checking your play session…</p>
       </section>
 
-    {:else if screen === 'playing' && currentQuestion}
-      <section class="quiz-screen">
-        <div class="quiz-top">
-          <button class="text-button" onclick={backToCategories}>← Categories</button>
-          <span class="round-label">ROUND {String(roundNumber).padStart(2, '0')}</span>
-          <span class="category-label">{category === 'kenyan' ? '🇰🇪 KENYAN' : '🌍 UNIVERSAL'}</span>
+    {:else if !sessionValid}
+      <section class="session-gate">
+        <div class="gate-icon">!</div>
+        <div class="eyebrow"><span></span> CHEZA SOCIAL ACCESS</div>
+        <h1>You can't play <em>just yet.</em></h1>
+        <p class="gate-copy">{sessionError}</p>
+        <button class="gate-button" onclick={() => window.location.reload()}>
+          Try again
+        </button>
+        <p class="gate-hint">
+          Tip: scan the venue QR code again to start a fresh play session.
+        </p>
+      </section>
+
+    {:else}
+      <!-- Everything below is the original Trivia UI, untouched. -->
+
+      {#if demoMode}
+        <div class="demo-banner">
+          <strong>DEMO</strong> — this is what your guests see.
+          <a href="https://chezasocial.github.io/cheza-social-site/#pricing" target="_blank" rel="noopener noreferrer">Add this to your venue ↗</a>
         </div>
+      {/if}
 
-        <div class="progress-area">
-          <div class="progress-label">
-            <span>QUESTION {String(currentIndex + 1).padStart(2, '0')} / 10</span>
-            <span>{Math.round(progress)}% COMPLETE</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" style={`width: ${progress}%`}></div>
-          </div>
-        </div>
+      {#if screen === 'categories'}
+        <section class="intro-screen">
+          <div class="eyebrow"><span></span> CHEZA SOCIAL PRESENTS</div>
 
-        <div class="timer-area">
-          <div class="timer-label">
-            <span>TIME LEFT</span>
-            <strong class:urgent={secondsLeft <= 2}>{secondsLeft}s</strong>
-          </div>
-          <div class="timer-track">
-            <div
-              class="timer-fill"
-              class:urgent={secondsLeft <= 2}
-              style={`width: ${(secondsLeft / QUESTION_TIME) * 100}%`}
-            ></div>
-          </div>
-        </div>
+          <h1>Let's test<br /><em>what you know.</em></h1>
 
-        <div class="question-area">
-          <div class="question-meta">
-            <span
-              class="difficulty-pill"
-              class:easy={currentQuestion.difficulty === 'Easy'}
-              class:medium={currentQuestion.difficulty === 'Medium'}
-              class:hard={currentQuestion.difficulty === 'Hard'}
-            >{currentQuestion.difficulty}</span>
-            <span class="points-label">QUESTION {currentIndex + 1} OF 10</span>
+          <p class="intro-copy">
+            Ten questions. Ten seconds each. Three difficulty levels.
+            Pick your category and see how much you know.
+          </p>
+
+          <div class="round-info">
+            <div><strong>10</strong><span>Questions</span></div>
+            <div><strong>10</strong><span>Seconds each</span></div>
+            <div><strong>50</strong><span>Questions per category</span></div>
           </div>
 
-          <h2>{currentQuestion.question}</h2>
-          <p class="answer-prompt">Choose your answer before the timer runs out.</p>
+          <div class="category-heading">
+            <span>01 / CHOOSE YOUR CATEGORY</span>
+            <p>Where shall we start?</p>
+          </div>
 
-          <div class="answers-list">
-            {#each currentQuestion.options as option, index}
-              <button
-                class="answer-option"
-                class:selected={selectedAnswer === index}
-                class:correct={answered && index === currentQuestion.answer}
-                class:incorrect={answered && selectedAnswer === index && selectedAnswer !== currentQuestion.answer}
-                disabled={answered}
-                onclick={() => selectAnswer(index)}
+          <div class="category-grid">
+            <button class="category-card universal-card" onclick={() => chooseCategory('universal')}>
+              <span class="category-number">01</span>
+              <span class="category-icon">🌍</span>
+              <span class="category-title">Universal Trivia</span>
+              <span class="category-description">From pop culture to science, history and everything in between.</span>
+              <span class="category-bottom">PLAY THIS CATEGORY <span>↗</span></span>
+            </button>
+
+            <button class="category-card kenya-card" onclick={() => chooseCategory('kenyan')}>
+              <span class="category-number">02</span>
+              <span class="category-icon">🇰🇪</span>
+              <span class="category-title">Kenyan Trivia</span>
+              <span class="category-description">How well do you know Kenya? Let's find out.</span>
+              <span class="category-bottom">CHEZA SASA <span>↗</span></span>
+            </button>
+          </div>
+
+          <div class="multiplayer-entry">
+            <div class="category-heading">
+              <span>03 / PLAY TOGETHER</span>
+              <p>Make it a group game.</p>
+            </div>
+            <button class="primary-button" onclick={() => { mpError = ''; screen = 'mp-menu'; }}>PLAY MULTIPLAYER <span>↗</span></button>
+          </div>
+
+          <p class="fresh-note">Fresh questions every round. You have ten seconds to answer each one.</p>
+        </section>
+
+      {:else if screen === 'playing' && currentQuestion}
+        <section class="quiz-screen">
+          <div class="quiz-top">
+            <button class="text-button" onclick={backToCategories}>← Categories</button>
+            <span class="round-label">ROUND {String(roundNumber).padStart(2, '0')}</span>
+            <span class="category-label">{category === 'kenyan' ? '🇰🇪 KENYAN' : '🌍 UNIVERSAL'}</span>
+          </div>
+
+          <div class="progress-area">
+            <div class="progress-label">
+              <span>QUESTION {String(currentIndex + 1).padStart(2, '0')} / 10</span>
+              <span>{Math.round(progress)}% COMPLETE</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style={`width: ${progress}%`}></div>
+            </div>
+          </div>
+
+          <div class="timer-area">
+            <div class="timer-label">
+              <span>TIME LEFT</span>
+              <strong class:urgent={secondsLeft <= 3}>{secondsLeft}s</strong>
+            </div>
+            <div class="timer-track">
+              <div
+                class="timer-fill"
+                class:urgent={secondsLeft <= 3}
+                style={`width: ${(secondsLeft / QUESTION_TIME) * 100}%`}
+              ></div>
+            </div>
+          </div>
+
+          <div class="question-area">
+            <div class="question-meta">
+              <span
+                class="difficulty-pill"
+                class:easy={currentQuestion.difficulty === 'Easy'}
+                class:medium={currentQuestion.difficulty === 'Medium'}
+                class:hard={currentQuestion.difficulty === 'Hard'}
+              >{currentQuestion.difficulty}</span>
+              <span class="points-label">QUESTION {currentIndex + 1} OF 10</span>
+            </div>
+
+            <h2>{currentQuestion.question}</h2>
+            <p class="answer-prompt">Choose your answer before the timer runs out.</p>
+
+            <div class="answers-list">
+              {#each currentQuestion.options as option, index}
+                <button
+                  class="answer-option"
+                  class:selected={selectedAnswer === index}
+                  class:correct={answered && index === currentQuestion.answer}
+                  class:incorrect={answered && selectedAnswer === index && selectedAnswer !== currentQuestion.answer}
+                  disabled={answered}
+                  onclick={() => selectAnswer(index)}
+                >
+                  <span class="answer-letter">{String.fromCharCode(65 + index)}</span>
+                  <span class="answer-text">{option}</span>
+
+                  {#if answered && index === currentQuestion.answer}
+                    <span class="answer-indicator">✓</span>
+                  {:else if answered && selectedAnswer === index}
+                    <span class="answer-indicator">×</span>
+                  {/if}
+                </button>
+              {/each}
+            </div>
+
+            {#if answered}
+              <div
+                class="feedback-panel"
+                class:feedback-correct={selectedAnswer === currentQuestion.answer}
+                class:feedback-wrong={selectedAnswer !== currentQuestion.answer}
               >
-                <span class="answer-letter">{String.fromCharCode(65 + index)}</span>
-                <span class="answer-text">{option}</span>
+                <div class="feedback-heading">
+                  <strong>
+                    {#if selectedAnswer === null}
+                      Time's up!
+                    {:else if selectedAnswer === currentQuestion.answer}
+                      Correct. Well done!
+                    {:else}
+                      Not quite!
+                    {/if}
+                  </strong>
+                  <span>{selectedAnswer === currentQuestion.answer ? '✓' : '↗'}</span>
+                </div>
+                <p>{currentQuestion.explanation}</p>
+                <p class="auto-advance">
+                  {currentIndex === QUESTION_COUNT - 1
+                    ? 'Your results are coming up...'
+                    : 'Next question coming up...'}
+                </p>
+              </div>
+            {/if}
+          </div>
 
-                {#if answered && index === currentQuestion.answer}
-                  <span class="answer-indicator">✓</span>
-                {:else if answered && selectedAnswer === index}
-                  <span class="answer-indicator">×</span>
-                {/if}
-              </button>
+          <div class="quiz-bottom">
+            <span>CHEZA SOCIAL</span>
+            <span>SCORE: {score} / {QUESTION_COUNT}</span>
+          </div>
+        </section>
+
+      {:else if screen === 'mp-menu'}
+        <section class="mp-panel">
+          <button class="text-button" onclick={() => { mpError = ''; screen = 'categories'; }}>← Back to Trivia</button>
+          <div class="eyebrow"><span></span> CHEZA SOCIAL MULTIPLAYER</div>
+          <h1>Better <em>together.</em></h1>
+          <p class="intro-copy">Create a room for your group or join a game already in progress. Up to 10 players can join.</p>
+          <label class="mp-label" for="mp-nickname">YOUR NICKNAME</label>
+          <input id="mp-nickname" class="mp-input" maxlength="20" bind:value={mpNickname} placeholder="Enter a nickname" autocomplete="nickname" />
+          <div class="mp-actions-grid">
+            <div class="mp-action-card">
+              <span class="mp-card-number">01 / HOST</span>
+              <h2>Create a room</h2>
+              <p>Choose a category and invite everyone with your six-digit code.</p>
+              <button class="primary-button" disabled={mpLoading || !mpNickname.trim()} onclick={() => { mpError = ''; screen = 'mp-create'; }}>CREATE ROOM <span>↗</span></button>
+            </div>
+            <div class="mp-action-card">
+              <span class="mp-card-number">02 / JOIN</span>
+              <h2>Join a room</h2>
+              <p>Have a room code? Enter it and jump into the game.</p>
+              <label class="mp-label" for="mp-room-code">SIX-DIGIT ROOM CODE</label>
+              <input id="mp-room-code" class="mp-input" maxlength="6" inputmode="numeric" bind:value={mpJoinCode} placeholder="000000" />
+              <button class="primary-button" disabled={mpLoading || !mpNickname.trim() || mpJoinCode.trim().length !== 6} onclick={joinMultiplayerRoom}>{mpLoading ? 'JOINING…' : 'JOIN ROOM'} <span>↗</span></button>
+            </div>
+          </div>
+          {#if mpError}<p class="mp-error">{mpError}</p>{/if}
+        </section>
+
+      {:else if screen === 'mp-create'}
+        <section class="mp-panel">
+          <button class="text-button" onclick={() => { mpError = ''; screen = 'mp-menu'; }}>← Back</button>
+          <div class="eyebrow"><span></span> CREATE YOUR GAME</div>
+          <h1>Choose your <em>category.</em></h1>
+          <p class="intro-copy">Your group will answer the same 10 questions, with 15 seconds per question.</p>
+          <div class="category-grid">
+            <button class="category-card universal-card" disabled={mpLoading} onclick={() => createMultiplayerRoom('universal')}>
+              <span class="category-number">01</span><span class="category-icon">🌍</span><span class="category-title">Universal Trivia</span><span class="category-description">Pop culture, science, history and more.</span><span class="category-bottom">{mpLoading ? 'CREATING…' : 'CREATE ROOM'} <span>↗</span></span>
+            </button>
+            <button class="category-card kenya-card" disabled={mpLoading} onclick={() => createMultiplayerRoom('kenyan')}>
+              <span class="category-number">02</span><span class="category-icon">🇰🇪</span><span class="category-title">Kenyan Trivia</span><span class="category-description">Put your knowledge of Kenya to the test.</span><span class="category-bottom">{mpLoading ? 'CREATING…' : 'CREATE ROOM'} <span>↗</span></span>
+            </button>
+          </div>
+          {#if mpError}<p class="mp-error">{mpError}</p>{/if}
+        </section>
+
+      {:else if screen === 'mp-lobby'}
+        <section class="mp-panel mp-lobby">
+          <div class="eyebrow"><span></span> ROOM LOBBY</div>
+          <p class="mp-overline">SHARE THIS CODE WITH YOUR GROUP</p>
+          <div class="mp-room-code">{mpRoom?.room_code}</div>
+          <button class="secondary-button mp-copy-button" onclick={() => navigator.clipboard?.writeText(mpRoom?.room_code || '')}>COPY ROOM CODE</button>
+          <h1>Who's <em>playing?</em></h1>
+          <p class="intro-copy">{mpPlayers.length} of 10 players joined. {mpIsHost ? 'Start when everyone is ready.' : 'Waiting for the host to start the game.'}</p>
+          <div class="mp-player-list">
+            {#each mpPlayers as player, i (player.id)}
+              <div class="mp-player-row"><span class="mp-player-number">{String(i + 1).padStart(2, '0')}</span><strong>{player.nickname}</strong>{#if player.is_host}<span class="mp-host-tag">HOST</span>{/if}</div>
             {/each}
           </div>
-
-          {#if answered}
-            <div
-              class="feedback-panel"
-              class:feedback-correct={selectedAnswer === currentQuestion.answer}
-              class:feedback-wrong={selectedAnswer !== currentQuestion.answer}
-            >
-              <div class="feedback-heading">
-                <strong>
-                  {#if selectedAnswer === null}
-                    Time's up!
-                  {:else if selectedAnswer === currentQuestion.answer}
-                    Correct. Well done!
-                  {:else}
-                    Not quite!
-                  {/if}
-                </strong>
-                <span>{selectedAnswer === currentQuestion.answer ? '✓' : '↗'}</span>
-              </div>
-              <p>{currentQuestion.explanation}</p>
-              <p class="auto-advance">
-                {currentIndex === QUESTION_COUNT - 1
-                  ? 'Your results are coming up...'
-                  : 'Next question coming up...'}
-              </p>
-            </div>
+          {#if mpIsHost}
+            <button class="primary-button" disabled={mpLoading || mpPlayers.length < 2} onclick={startMultiplayerGame}>{mpLoading ? 'STARTING…' : mpPlayers.length < 2 ? 'WAITING FOR PLAYERS' : 'START GAME'} <span>↗</span></button>
+            <p class="fresh-note">You need at least 2 players. Maximum 10.</p>
+          {:else}
+            <p class="mp-waiting-note">You're in! The host will start the game shortly.</p>
           {/if}
-        </div>
+          {#if mpError}<p class="mp-error">{mpError}</p>{/if}
+          <button class="secondary-button" onclick={leaveMultiplayerRoom}>LEAVE ROOM</button>
+        </section>
 
-        <div class="quiz-bottom">
-          <span>CHEZA SOCIAL</span>
-          <span>SCORE: {score} / {QUESTION_COUNT}</span>
-        </div>
-      </section>
-
-    {:else if screen === 'results'}
-      <section class="results-screen">
-        <div class="eyebrow"><span></span> ROUND COMPLETE</div>
-        <p class="results-category">{category === 'kenyan' ? '🇰🇪 KENYAN TRIVIA' : '🌍 UNIVERSAL TRIVIA'}</p>
-
-        <div class="score-circle">
-          <div>
-            <strong>{score}</strong>
-            <span>OUT OF 10</span>
+      {:else if screen === 'mp-playing' && mpQuestion}
+        <section class="quiz-screen">
+          <div class="quiz-top"><button class="text-button" onclick={leaveMultiplayerRoom}>← Leave</button><span class="round-label">MULTIPLAYER</span><span class="category-label">{mpRoom?.category === 'kenyan' ? '🇰🇪 KENYAN' : '🌍 UNIVERSAL'}</span></div>
+          <div class="progress-area"><div class="progress-label"><span>QUESTION {String(mpQuestionIndex + 1).padStart(2, '0')} / 10</span><span>{mpAnsweredCount} / {mpPlayers.length} ANSWERED</span></div><div class="progress-track"><div class="progress-fill" style={`width: ${((mpQuestionIndex + 1) / 10) * 100}%`}></div></div></div>
+          <div class="timer-area"><div class="timer-label"><span>TIME LEFT</span><strong class:urgent={mpSecondsLeft <= 4}>{mpSecondsLeft}s</strong></div><div class="timer-track"><div class="timer-fill" class:urgent={mpSecondsLeft <= 4} style={`width: ${(mpSecondsLeft / MULTIPLAYER_TIME) * 100}%`}></div></div></div>
+          <div class="question-area"><div class="question-meta"><span class="points-label">QUESTION {mpQuestionIndex + 1} OF 10</span></div><h2>{mpQuestion.question}</h2><p class="answer-prompt">Choose your answer. Everyone gets the same 15 seconds.</p>
+            <div class="answers-list">{#each mpQuestion.options as option, index}<button class="answer-option" class:selected={mpSelectedAnswer === index} class:correct={mpFeedback && mpSelectedAnswer === index && mpFeedback.correct} class:incorrect={mpFeedback && mpSelectedAnswer === index && !mpFeedback.correct} disabled={mpSelectedAnswer !== null || mpSecondsLeft <= 0} onclick={() => submitMultiplayerAnswer(index)}><span class="answer-letter">{String.fromCharCode(65 + index)}</span><span class="answer-text">{option}</span>{#if mpSelectedAnswer === index}<span class="answer-indicator">✓</span>{/if}</button>{/each}</div>
+            {#if mpFeedback}<div class="feedback-panel" class:feedback-correct={mpFeedback.correct} class:feedback-wrong={!mpFeedback.correct}><div class="feedback-heading"><strong>{mpFeedback.correct ? 'Correct. Well done!' : 'Answer submitted!'}</strong><span>{mpFeedback.correct ? '+1' : '↗'}</span></div><p>{mpFeedback.explanation || 'Your answer has been recorded.'}</p><p class="auto-advance">Waiting for the next question…</p></div>{:else if mpSelectedAnswer !== null}<p class="mp-waiting-note">Answer submitted. Waiting for the next question…</p>{:else if mpSecondsLeft <= 0}<p class="mp-waiting-note">Time is up. Waiting for the host…</p>{/if}
           </div>
-        </div>
+          <div class="quiz-bottom"><span>CHEZA SOCIAL</span><span>PLAYERS: {mpPlayers.length}</span></div>
+          <div class="mp-live-leaderboard"><strong>LIVE SCORES</strong>{#each mpLeaderboard as player, i}<div><span>{i + 1}. {player.nickname}{player.id === mpPlayer?.id ? ' (YOU)' : ''}</span><b>{player.score}</b></div>{/each}</div>
+          {#if mpError}<p class="mp-error">{mpError}</p>{/if}
+        </section>
 
-        <h1>{getResultMessage()}</h1>
-        <p class="result-description">{getResultDescription()}</p>
+      {:else if screen === 'mp-results'}
+        <section class="results-screen">
+          <div class="eyebrow"><span></span> GAME COMPLETE</div>
+          <p class="results-category">{mpRoom?.category === 'kenyan' ? '🇰🇪 KENYAN TRIVIA' : '🌍 UNIVERSAL TRIVIA'}</p>
+          <h1>That's a <em>wrap.</em></h1>
+          <p class="result-description">Here is how your group finished. Every point counts!</p>
+          <div class="mp-final-leaderboard">{#each mpLeaderboard as player, i}<div class="mp-final-row" class:mp-winner={i === 0}><span class="mp-rank">{i === 0 ? '🏆' : String(i + 1).padStart(2, '0')}</span><strong>{player.nickname}{player.id === mpPlayer?.id ? ' (YOU)' : ''}</strong><b>{player.score} <small>PTS</small></b></div>{/each}</div>
+          <div class="results-actions"><button class="primary-button" onclick={leaveMultiplayerRoom}>BACK TO TRIVIA <span>↗</span></button></div>
+        </section>
 
-        <div class="result-stats">
-          <div><strong>{score}</strong><span>Correct</span></div>
-          <div><strong>{QUESTION_COUNT - score}</strong><span>Incorrect / timed out</span></div>
-          <div><strong>{Math.round((score / QUESTION_COUNT) * 100)}%</strong><span>Accuracy</span></div>
-        </div>
+      {:else if screen === 'results'}
+        <section class="results-screen">
+          <div class="eyebrow"><span></span> ROUND COMPLETE</div>
+          <p class="results-category">{category === 'kenyan' ? '🇰🇪 KENYAN TRIVIA' : '🌍 UNIVERSAL TRIVIA'}</p>
 
-        <div class="results-actions">
-          <button class="primary-button" onclick={startRound}>
-            PLAY ANOTHER ROUND <span>↗</span>
-          </button>
-          <button class="secondary-button" onclick={backToCategories}>
-            CHANGE CATEGORY
-          </button>
-        </div>
+          <div class="score-circle">
+            <div>
+              <strong>{score}</strong>
+              <span>OUT OF 10</span>
+            </div>
+          </div>
 
-        <p class="fresh-note">Your next round will feature a fresh selection of questions.</p>
-      </section>
+          <h1>{getResultMessage()}</h1>
+          <p class="result-description">{getResultDescription()}</p>
+
+          <div class="result-stats">
+            <div><strong>{score}</strong><span>Correct</span></div>
+            <div><strong>{QUESTION_COUNT - score}</strong><span>Incorrect / timed out</span></div>
+            <div><strong>{Math.round((score / QUESTION_COUNT) * 100)}%</strong><span>Accuracy</span></div>
+          </div>
+
+          <div class="results-actions">
+            <button class="primary-button" onclick={startRound}>
+              PLAY ANOTHER ROUND <span>↗</span>
+            </button>
+            <button class="secondary-button" onclick={backToCategories}>
+              CHANGE CATEGORY
+            </button>
+          </div>
+
+          <p class="fresh-note">Your next round will feature a fresh selection of questions.</p>
+        </section>
+      {/if}
     {/if}
   </div>
 </div>
@@ -551,6 +958,7 @@
 
   .trivia-page {
     min-height: 80vh;
+    min-height: 100dvh;
     background: #f7f5f0;
     color: #252820;
     padding: 55px 24px 90px;
@@ -1204,6 +1612,384 @@
 
     .score-circle strong {
       font-size: 55px;
+    }
+  }
+
+  /* MULTIPLAYER */
+  .multiplayer-entry { margin-top: 48px; padding-top: 28px; border-top: 1px solid #dedbd2; }
+  .multiplayer-entry .primary-button { max-width: 100%; }
+  .mp-panel { max-width: 760px; margin: 0 auto; }
+  .mp-panel > .text-button { margin-bottom: 35px; }
+  .mp-label { display: block; margin: 22px 0 9px; color: #858577; font-size: 10px; font-weight: 700; letter-spacing: 1.2px; }
+  .mp-input { display: block; width: 100%; min-height: 52px; padding: 13px 15px; border: 1px solid #dedbd2; border-radius: 3px; background: #fbfaf7; color: #252820; font: inherit; font-size: 14px; outline: none; }
+  .mp-input:focus { border-color: #858a6b; }
+  .mp-actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 28px; }
+  .mp-action-card { padding: 23px; border: 1px solid #dedbd2; background: #fbfaf7; }
+  .mp-card-number, .mp-overline { color: #89877e; font-size: 9px; font-weight: 700; letter-spacing: 1.3px; }
+  .mp-action-card h2 { margin: 17px 0 8px; font: 400 26px Georgia, serif; }
+  .mp-action-card p { min-height: 55px; color: #77776f; font-size: 12px; line-height: 1.7; }
+  .mp-action-card .primary-button { margin-top: 18px; }
+  .mp-error { margin: 20px 0; padding: 13px 15px; background: #f4e8e3; color: #995c48; font-size: 12px; line-height: 1.6; }
+  .mp-lobby { max-width: 620px; text-align: center; }
+  .mp-lobby .eyebrow { justify-content: center; }
+  .mp-overline { margin: 42px 0 8px; }
+  .mp-room-code { font: 400 clamp(48px, 12vw, 78px) Georgia, serif; letter-spacing: 9px; color: #252820; }
+  .mp-copy-button { max-width: 240px; margin: 5px auto 35px; }
+  .mp-lobby h1 { margin-top: 18px; }
+  .mp-player-list { margin: 28px 0; border-top: 1px solid #dedbd2; text-align: left; }
+  .mp-player-row { display: flex; align-items: center; gap: 15px; padding: 15px 4px; border-bottom: 1px solid #dedbd2; }
+  .mp-player-number { color: #99958a; font-size: 10px; }
+  .mp-player-row strong { flex: 1; font-size: 13px; }
+  .mp-host-tag { color: #737b5a; font-size: 9px; font-weight: 700; letter-spacing: 1px; }
+  .mp-waiting-note { margin: 20px 0; color: #77776f; font-size: 12px; text-align: center; }
+  .mp-live-leaderboard { margin-top: 28px; padding: 18px; background: #eeece5; }
+  .mp-live-leaderboard > strong { display: block; margin-bottom: 12px; color: #777b64; font-size: 9px; letter-spacing: 1.2px; }
+  .mp-live-leaderboard div { display: flex; justify-content: space-between; padding: 7px 0; color: #55564e; font-size: 11px; }
+  .mp-final-leaderboard { max-width: 500px; margin: 30px auto; border-top: 1px solid #dedbd2; text-align: left; }
+  .mp-final-row { display: flex; align-items: center; gap: 14px; padding: 17px 10px; border-bottom: 1px solid #dedbd2; }
+  .mp-final-row strong { flex: 1; font-size: 13px; }
+  .mp-final-row b { font: 400 22px Georgia, serif; }
+  .mp-final-row small { color: #89877e; font: 700 9px inherit; }
+  .mp-rank { width: 27px; color: #858a6b; font-size: 12px; }
+  .mp-winner { background: #eaece3; }
+  .mp-final-row.mp-winner strong { color: #596144; }
+
+  /* SESSION GATE */
+  .session-gate {
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 60px 20px;
+    text-align: center;
+  }
+
+  .gate-spinner {
+    width: 34px;
+    height: 34px;
+    margin: 0 auto 22px;
+    border: 3px solid #e4e1d8;
+    border-top-color: #858a6b;
+    border-radius: 50%;
+    animation: gate-spin .8s linear infinite;
+  }
+
+  @keyframes gate-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .session-gate p {
+    color: #77776f;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+
+  .gate-icon {
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 22px;
+    border-radius: 50%;
+    background: #f1dfd9;
+    color: #a65f49;
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  .session-gate .eyebrow {
+    justify-content: center;
+  }
+
+  .session-gate h1 {
+    margin: 22px 0 18px;
+    font-size: clamp(34px, 6vw, 48px);
+    letter-spacing: -1.5px;
+  }
+
+  .gate-copy {
+    max-width: 400px;
+    margin: 0 auto 26px;
+  }
+
+  .gate-button {
+    display: inline-block;
+    min-width: 180px;
+    padding: 15px 22px;
+    border: none;
+    border-radius: 3px;
+    background: #252820;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: background .2s ease;
+  }
+
+  .gate-button:hover {
+    background: #737b5a;
+  }
+
+  .gate-hint {
+    margin-top: 22px;
+    color: #939087;
+    font-size: 11px;
+  }
+
+  /* DEMO BANNER */
+  .demo-banner {
+    max-width: 760px;
+    margin: 0 auto 20px;
+    padding: 12px 16px;
+    background: #f8efdb;
+    border: 1px solid #e0c6a0;
+    border-radius: 4px;
+    color: #80601d;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .demo-banner strong {
+    color: #5f440f;
+    letter-spacing: 1px;
+  }
+
+  .demo-banner a {
+    color: #80601d;
+    font-weight: 700;
+    text-decoration: underline;
+    margin-left: 6px;
+  }
+
+  /* TABLET-ISH: tighten paddings and give the intro more room */
+  @media (max-width: 900px) {
+    .trivia-page {
+      padding: 45px 20px 75px;
+    }
+
+    .round-info {
+      margin: 30px 0 45px;
+    }
+
+    .category-card {
+      min-height: 240px;
+    }
+  }
+
+  /* SMALL PHONES */
+  @media (max-width: 480px) {
+    .trivia-page {
+      padding: 28px 14px 50px;
+    }
+
+    .eyebrow {
+      font-size: 9px;
+      letter-spacing: 1.5px;
+    }
+
+    h1 {
+      font-size: clamp(40px, 11vw, 56px);
+      letter-spacing: -2px;
+      margin: 20px 0 14px;
+    }
+
+    .intro-copy {
+      font-size: 14px;
+      line-height: 1.7;
+    }
+
+    .round-info {
+      margin: 22px 0 35px;
+      padding: 16px 0;
+    }
+
+    .round-info div {
+      padding-left: 10px;
+    }
+
+    .round-info strong {
+      font-size: 20px;
+    }
+
+    .round-info span {
+      font-size: 9px;
+    }
+
+    .category-heading p {
+      font-size: 21px;
+    }
+
+    .category-card {
+      min-height: 200px;
+      padding: 20px;
+    }
+
+    .category-title {
+      font-size: 21px;
+    }
+
+    .category-icon {
+      margin: 14px 0 8px;
+      font-size: 24px;
+    }
+
+    .category-description {
+      font-size: 11.5px;
+    }
+
+    .multiplayer-entry {
+      margin-top: 35px;
+      padding-top: 22px;
+    }
+
+    .multiplayer-entry .primary-button,
+    .mp-action-card .primary-button {
+      padding: 16px 18px;
+    }
+
+    .quiz-top {
+      gap: 8px;
+    }
+
+    .quiz-bottom {
+      margin-top: 35px;
+      padding-top: 14px;
+    }
+
+    .question-area h2 {
+      font-size: 25px;
+      line-height: 1.25;
+    }
+
+    .answer-option {
+      min-height: 56px;
+      padding: 12px 13px;
+      gap: 11px;
+    }
+
+    .answer-text {
+      font-size: 13px;
+    }
+
+    .feedback-panel {
+      padding: 15px 16px;
+      margin-top: 18px;
+    }
+
+    .feedback-heading {
+      font-size: 17px;
+    }
+
+    .timer-label strong {
+      font-size: 18px;
+    }
+
+    .results-screen h1 {
+      font-size: clamp(30px, 8vw, 42px);
+    }
+
+    .score-circle {
+      width: 140px;
+      height: 140px;
+      margin-bottom: 22px;
+    }
+
+    .score-circle strong {
+      font-size: 50px;
+    }
+
+    .result-stats {
+      flex-direction: column;
+      gap: 12px;
+      padding: 18px 0;
+      text-align: center;
+    }
+
+    .result-stats div {
+      border-right: none;
+      border-bottom: 1px solid #dedbd2;
+      padding-bottom: 12px;
+    }
+
+    .result-stats div:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .results-actions .primary-button {
+      padding: 16px 18px;
+    }
+
+    .mp-room-code {
+      letter-spacing: 5px;
+    }
+  }
+
+  /* VERY SMALL SCREENS */
+  @media (max-width: 400px) {
+    .trivia-page {
+      padding: 24px 12px 45px;
+    }
+
+    .round-info {
+      flex-direction: column;
+      gap: 14px;
+      padding: 14px 0;
+      text-align: left;
+    }
+
+    .round-info div {
+      padding-left: 0;
+      border-right: none;
+    }
+
+    .round-info div:first-child {
+      padding-left: 0;
+    }
+
+    .category-card {
+      min-height: 175px;
+      padding: 18px;
+    }
+
+    .category-bottom {
+      padding-top: 16px;
+    }
+
+    .answer-letter {
+      width: 26px;
+      height: 26px;
+      font-size: 9px;
+    }
+
+    .answer-text {
+      font-size: 12.5px;
+    }
+  }
+
+  /* LANDSCAPE PHONES */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .trivia-page {
+      padding: 20px 20px 30px;
+    }
+
+    h1 {
+      font-size: 36px;
+      margin: 8px 0 6px;
+      letter-spacing: -1.5px;
+    }
+
+    .intro-copy {
+      margin-bottom: 0;
+    }
+
+    .round-info {
+      margin: 16px 0 20px;
+      padding: 12px 0;
+    }
+
+    .category-heading p {
+      font-size: 18px;
     }
   }
 </style>
