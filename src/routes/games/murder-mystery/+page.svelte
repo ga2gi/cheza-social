@@ -288,7 +288,7 @@
     {#if demoMode}
       <div class="demo-banner">
         <strong>DEMO</strong> — this is what your guests see.
-        <a href="https://chezasocial.github.io/cheza-social-site/#pricing" target="_blank" rel="noopener noreferrer">Add this to your venue ↗</a>
+        <a href="https://chezasocial.github.io/cheza-social-business/#pricing" target="_blank" rel="noopener noreferrer">Add this to your venue ↗</a>
       </div>
     {/if}
 
