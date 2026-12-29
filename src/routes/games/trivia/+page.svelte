@@ -7,9 +7,7 @@
   const sessionToken = page.url.searchParams.get('session') || '';
   const demoMode = page.url.searchParams.get('demo') === '1';
 
-  // ── SESSION GATE (additive only; existing flow untouched) ──
-  // Plain `let` — this file is in legacy (non-runes) mode because the
-  // existing component uses `$:` reactive statements.
+  // ── SESSION GATE ──
   let sessionChecked = false;
   let sessionValid = false;
   let sessionError = '';
@@ -35,7 +33,6 @@
     sessionValid = false;
     sessionError = '';
 
-    // Demo mode: skip validation entirely
     if (demoMode) {
       sessionValid = true;
       sessionChecked = true;
@@ -97,7 +94,9 @@
 
   const questionBank = {
     universal: [
-      // EASY
+      // ═══════════════════════════════════════════════════════════
+      // EASY (30)
+      // ═══════════════════════════════════════════════════════════
       { id:'u1', difficulty:'Easy', question:'Which planet is known as the Red Planet?', options:['Venus','Mars','Jupiter','Mercury'], answer:1, explanation:'Mars looks reddish because of iron oxide on its surface.' },
       { id:'u2', difficulty:'Easy', question:'How many sides does a hexagon have?', options:['Five','Six','Seven','Eight'], answer:1, explanation:'A hexagon has six sides.' },
       { id:'u3', difficulty:'Easy', question:'Which animal is known as the King of the Jungle?', options:['Tiger','Elephant','Lion','Leopard'], answer:2, explanation:'The lion is popularly known as the King of the Jungle.' },
@@ -113,8 +112,25 @@
       { id:'u13', difficulty:'Easy', question:'Which day comes after Friday?', options:['Thursday','Saturday','Sunday','Monday'], answer:1, explanation:'Saturday comes after Friday.' },
       { id:'u14', difficulty:'Easy', question:'What do bees make?', options:['Milk','Honey','Silk','Wax paper'], answer:1, explanation:'Bees produce honey from flower nectar.' },
       { id:'u15', difficulty:'Easy', question:'Which shape has three sides?', options:['Square','Triangle','Circle','Rectangle'], answer:1, explanation:'A triangle has three sides.' },
+      { id:'u51', difficulty:'Easy', question:'How many continents are there on Earth?', options:['Five','Six','Seven','Eight'], answer:2, explanation:'There are seven continents.' },
+      { id:'u52', difficulty:'Easy', question:'Which planet is closest to the Sun?', options:['Venus','Mercury','Earth','Mars'], answer:1, explanation:'Mercury is the closest planet to the Sun.' },
+      { id:'u53', difficulty:'Easy', question:'What is the boiling point of water at sea level?', options:['50°C','80°C','100°C','120°C'], answer:2, explanation:'Water boils at 100°C at sea level.' },
+      { id:'u54', difficulty:'Easy', question:'Which month has 28 or 29 days?', options:['January','February','March','April'], answer:1, explanation:'February has 28 days, or 29 in a leap year.' },
+      { id:'u55', difficulty:'Easy', question:'What is the largest mammal in the world?', options:['Elephant','Blue whale','Giraffe','Hippopotamus'], answer:1, explanation:'The blue whale is the largest animal on Earth.' },
+      { id:'u56', difficulty:'Easy', question:'Which gas do humans need to breathe to survive?', options:['Nitrogen','Carbon dioxide','Oxygen','Hydrogen'], answer:2, explanation:'Humans need oxygen to breathe.' },
+      { id:'u57', difficulty:'Easy', question:'How many hours are in a day?', options:['12','20','24','36'], answer:2, explanation:'A day has 24 hours.' },
+      { id:'u58', difficulty:'Easy', question:'Which is the largest desert in the world?', options:['Sahara','Gobi','Antarctic','Kalahari'], answer:2, explanation:'The Antarctic Desert is the largest desert in the world.' },
+      { id:'u59', difficulty:'Easy', question:'How many players are on a football (soccer) team on the pitch?', options:['Nine','Ten','Eleven','Twelve'], answer:2, explanation:'A football team has eleven players on the pitch.' },
+      { id:'u60', difficulty:'Easy', question:'Which is the tallest mountain in the world?', options:['Kilimanjaro','Mount Everest','K2','Denali'], answer:1, explanation:'Mount Everest is the tallest mountain above sea level.' },
+      { id:'u61', difficulty:'Easy', question:'Which animal is known for changing colour?', options:['Zebra','Chameleon','Elephant','Lion'], answer:1, explanation:'Chameleons are known for changing colour.' },
+      { id:'u62', difficulty:'Easy', question:'What is the main language spoken in France?', options:['Spanish','German','French','Italian'], answer:2, explanation:'French is the main language spoken in France.' },
+      { id:'u63', difficulty:'Easy', question:'How many wheels does a bicycle have?', options:['One','Two','Three','Four'], answer:1, explanation:'A bicycle has two wheels.' },
+      { id:'u64', difficulty:'Easy', question:'Which is the coldest season of the year?', options:['Summer','Spring','Autumn','Winter'], answer:3, explanation:'Winter is the coldest season.' },
+      { id:'u65', difficulty:'Easy', question:'What is the colour of chlorophyll in plants?', options:['Red','Blue','Green','Yellow'], answer:2, explanation:'Chlorophyll is green, which is why plants look green.' },
 
-      // MEDIUM
+      // ═══════════════════════════════════════════════════════════
+      // MEDIUM (40)
+      // ═══════════════════════════════════════════════════════════
       { id:'u16', difficulty:'Medium', question:'Which country gifted the Statue of Liberty to the United States?', options:['United Kingdom','France','Italy','Germany'], answer:1, explanation:'France gifted the statue to the United States.' },
       { id:'u17', difficulty:'Medium', question:'What is the smallest prime number?', options:['0','1','2','3'], answer:2, explanation:'Two is the smallest prime number and the only even prime.' },
       { id:'u18', difficulty:'Medium', question:'Which element has the chemical symbol Au?', options:['Silver','Gold','Aluminium','Copper'], answer:1, explanation:'Au comes from the Latin word aurum, meaning gold.' },
@@ -128,15 +144,37 @@
       { id:'u26', difficulty:'Medium', question:'What is the hardest naturally occurring substance?', options:['Quartz','Diamond','Granite','Iron'], answer:1, explanation:'Diamond is the hardest naturally occurring mineral on the Mohs scale.' },
       { id:'u27', difficulty:'Medium', question:'Which city hosted the 2016 Summer Olympics?', options:['London','Tokyo','Rio de Janeiro','Beijing'], answer:2, explanation:'Rio de Janeiro hosted the 2016 Summer Olympics.' },
       { id:'u28', difficulty:'Medium', question:'What is the main ingredient in traditional hummus?', options:['Lentils','Chickpeas','Kidney beans','Peas'], answer:1, explanation:'Traditional hummus is made primarily from chickpeas.' },
-      { id:'u29', difficulty:'Medium', question:'Which blood type is commonly called the universal red-cell donor?', options:['AB positive','A negative','O negative','B positive'], answer:2, explanation:'O negative red blood cells are commonly used for emergency transfusions when the blood type is not yet known.' },
+      { id:'u29', difficulty:'Medium', question:'Which blood type is commonly called the universal red-cell donor?', options:['AB positive','A negative','O negative','B positive'], answer:2, explanation:'O negative red blood cells are commonly used in emergency transfusions when blood type is unknown.' },
       { id:'u30', difficulty:'Medium', question:'Which country is famous for inventing the tango?', options:['Brazil','Argentina','Spain','Mexico'], answer:1, explanation:'The tango developed in the Río de la Plata region, especially Argentina and Uruguay.' },
-      { id:'u31', difficulty:'Medium', question:'What is the name of the process by which plants make food using sunlight?', options:['Respiration','Photosynthesis','Fermentation','Pollination'], answer:1, explanation:'Photosynthesis converts light energy into chemical energy.' },
+      { id:'u31', difficulty:'Medium', question:'What is the process by which plants make food using sunlight?', options:['Respiration','Photosynthesis','Fermentation','Pollination'], answer:1, explanation:'Photosynthesis converts light energy into chemical energy.' },
       { id:'u32', difficulty:'Medium', question:'Which is the largest internal organ in the human body?', options:['Heart','Liver','Lungs','Kidney'], answer:1, explanation:'The liver is the largest internal organ.' },
       { id:'u33', difficulty:'Medium', question:'Which famous ship sank on its maiden voyage in 1912?', options:['Britannic','Titanic','Queen Mary','Mayflower'], answer:1, explanation:'The RMS Titanic sank during its maiden voyage in 1912.' },
       { id:'u34', difficulty:'Medium', question:'Which country is home to the city of Marrakech?', options:['Morocco','Algeria','Tunisia','Egypt'], answer:0, explanation:'Marrakech is a major city in Morocco.' },
       { id:'u35', difficulty:'Medium', question:'What is the name of the galaxy that contains our Solar System?', options:['Andromeda','Whirlpool','Milky Way','Sombrero'], answer:2, explanation:'Our Solar System is located in the Milky Way.' },
+      { id:'u66', difficulty:'Medium', question:'Who painted the Mona Lisa?', options:['Michelangelo','Leonardo da Vinci','Raphael','Vincent van Gogh'], answer:1, explanation:'Leonardo da Vinci painted the Mona Lisa.' },
+      { id:'u67', difficulty:'Medium', question:'Which is the largest ocean on Earth by area?', options:['Atlantic','Pacific','Indian','Arctic'], answer:1, explanation:'The Pacific Ocean is the largest ocean by area.' },
+      { id:'u68', difficulty:'Medium', question:'What is the capital city of Australia?', options:['Sydney','Melbourne','Canberra','Perth'], answer:2, explanation:'Canberra is the capital city of Australia.' },
+      { id:'u69', difficulty:'Medium', question:'In which year did World War II end?', options:['1943','1944','1945','1946'], answer:2, explanation:'World War II ended in 1945.' },
+      { id:'u70', difficulty:'Medium', question:'Which chemical element has the symbol "O"?', options:['Gold','Oxygen','Osmium','Ozone'], answer:1, explanation:'O is the chemical symbol for oxygen.' },
+      { id:'u71', difficulty:'Medium', question:'What is the longest river in Africa?', options:['Congo','Nile','Niger','Zambezi'], answer:1, explanation:'The Nile is the longest river in Africa.' },
+      { id:'u72', difficulty:'Medium', question:'Which animal is the fastest land animal?', options:['Cheetah','Lion','Horse','Ostrich'], answer:0, explanation:'The cheetah is the fastest land animal.' },
+      { id:'u73', difficulty:'Medium', question:'Who developed the theory of relativity?', options:['Isaac Newton','Albert Einstein','Galileo Galilei','Nikola Tesla'], answer:1, explanation:'Albert Einstein developed the theory of relativity.' },
+      { id:'u74', difficulty:'Medium', question:'What is the tallest mountain in Africa?', options:['Mount Kenya','Mount Kilimanjaro','Mount Elgon','Ras Dashen'], answer:1, explanation:'Mount Kilimanjaro is the tallest mountain in Africa.' },
+      { id:'u75', difficulty:'Medium', question:'Which country is known as the Land of the Rising Sun?', options:['China','South Korea','Japan','Thailand'], answer:2, explanation:'Japan is known as the Land of the Rising Sun.' },
+      { id:'u76', difficulty:'Medium', question:'In which year did the Berlin Wall fall?', options:['1987','1988','1989','1990'], answer:2, explanation:'The Berlin Wall fell in 1989.' },
+      { id:'u77', difficulty:'Medium', question:'What is the smallest country in the world by area?', options:['Monaco','Vatican City','Nauru','San Marino'], answer:1, explanation:'Vatican City is the smallest country in the world.' },
+      { id:'u78', difficulty:'Medium', question:'How many bones are in the adult human body?', options:['186','206','226','246'], answer:1, explanation:'The adult human body has 206 bones.' },
+      { id:'u79', difficulty:'Medium', question:'Which gas makes up most of Earth’s atmosphere?', options:['Oxygen','Nitrogen','Carbon dioxide','Argon'], answer:1, explanation:'Nitrogen makes up about 78% of Earth’s atmosphere.' },
+      { id:'u80', difficulty:'Medium', question:'Which is the largest country in the world by land area?', options:['Canada','China','Russia','United States'], answer:2, explanation:'Russia is the largest country by land area.' },
+      { id:'u81', difficulty:'Medium', question:'What is the capital city of Canada?', options:['Toronto','Vancouver','Ottawa','Montreal'], answer:2, explanation:'Ottawa is the capital of Canada.' },
+      { id:'u82', difficulty:'Medium', question:'Who was the first person to walk on the Moon?', options:['Buzz Aldrin','Yuri Gagarin','Neil Armstrong','Michael Collins'], answer:2, explanation:'Neil Armstrong was the first person to walk on the Moon.' },
+      { id:'u83', difficulty:'Medium', question:'Which vitamin is produced when skin is exposed to sunlight?', options:['Vitamin A','Vitamin B12','Vitamin C','Vitamin D'], answer:3, explanation:'Vitamin D is produced when skin is exposed to sunlight.' },
+      { id:'u84', difficulty:'Medium', question:'Which planet is known for its Great Red Spot?', options:['Mars','Jupiter','Saturn','Neptune'], answer:1, explanation:'Jupiter has the Great Red Spot, a giant storm.' },
+      { id:'u85', difficulty:'Medium', question:'What is the currency of the United Kingdom?', options:['Euro','Dollar','Pound sterling','Franc'], answer:2, explanation:'The United Kingdom uses the pound sterling.' },
 
-      // HARD
+      // ═══════════════════════════════════════════════════════════
+      // HARD (30)
+      // ═══════════════════════════════════════════════════════════
       { id:'u36', difficulty:'Hard', question:'What is the deepest known point in Earth’s oceans?', options:['Tonga Trench','Java Trench','Challenger Deep','Puerto Rico Trench'], answer:2, explanation:'Challenger Deep lies in the Mariana Trench.' },
       { id:'u37', difficulty:'Hard', question:'Which mathematician is associated with the incompleteness theorems?', options:['Alan Turing','Kurt Gödel','Euclid','Blaise Pascal'], answer:1, explanation:'Kurt Gödel published his incompleteness theorems in 1931.' },
       { id:'u38', difficulty:'Hard', question:'Which country was formerly known as Abyssinia?', options:['Eritrea','Ethiopia','Sudan','Somalia'], answer:1, explanation:'Abyssinia was a historical name for Ethiopia.' },
@@ -151,11 +189,28 @@
       { id:'u47', difficulty:'Hard', question:'Which ancient civilisation developed the cuneiform writing system?', options:['Romans','Sumerians','Aztecs','Phoenicians'], answer:1, explanation:'Cuneiform developed among the ancient Sumerians in Mesopotamia.' },
       { id:'u48', difficulty:'Hard', question:'What is the name of the boundary around a black hole beyond which nothing can escape?', options:['Event horizon','Singularity','Accretion disc','Photon belt'], answer:0, explanation:'The event horizon marks the point beyond which escape is impossible.' },
       { id:'u49', difficulty:'Hard', question:'Which scientist formulated the uncertainty principle?', options:['Niels Bohr','Werner Heisenberg','Max Planck','Erwin Schrödinger'], answer:1, explanation:'Werner Heisenberg formulated the uncertainty principle.' },
-      { id:'u50', difficulty:'Hard', question:'Which strait separates Asia from North America?', options:['Strait of Gibraltar','Bering Strait','Bosporus','Strait of Malacca'], answer:1, explanation:'The Bering Strait separates Russia and Alaska.' }
+      { id:'u50', difficulty:'Hard', question:'Which strait separates Asia from North America?', options:['Strait of Gibraltar','Bering Strait','Bosporus','Strait of Malacca'], answer:1, explanation:'The Bering Strait separates Russia and Alaska.' },
+      { id:'u86', difficulty:'Hard', question:'Which ancient wonder of the world was located in Alexandria, Egypt?', options:['Hanging Gardens','Lighthouse of Alexandria','Colossus of Rhodes','Temple of Artemis'], answer:1, explanation:'The Lighthouse (Pharos) of Alexandria was one of the Seven Wonders.' },
+      { id:'u87', difficulty:'Hard', question:'Who is credited with the invention of the printing press in Europe?', options:['Galileo Galilei','Johannes Gutenberg','Leonardo da Vinci','Isaac Newton'], answer:1, explanation:'Johannes Gutenberg invented the movable-type printing press in Europe around 1440.' },
+      { id:'u88', difficulty:'Hard', question:'Which is the deepest freshwater lake in the world?', options:['Lake Superior','Lake Baikal','Lake Tanganyika','Caspian Sea'], answer:1, explanation:'Lake Baikal in Siberia is the deepest and oldest freshwater lake in the world.' },
+      { id:'u89', difficulty:'Hard', question:'Which is the only mammal capable of true flight?', options:['Flying squirrel','Bat','Sugar glider','Colugo'], answer:1, explanation:'Bats are the only mammals capable of sustained flight.' },
+      { id:'u90', difficulty:'Hard', question:'Which country has the most time zones?', options:['Russia','China','France','United States'], answer:2, explanation:'France has the most time zones because of its overseas territories.' },
+      { id:'u91', difficulty:'Hard', question:'What is the term for the study of the origin and history of words?', options:['Phonetics','Etymology','Syntax','Semantics'], answer:1, explanation:'Etymology is the study of the origin and history of words.' },
+      { id:'u92', difficulty:'Hard', question:'Which ancient city was buried by Mount Vesuvius in 79 AD?', options:['Athens','Pompeii','Carthage','Troy'], answer:1, explanation:'Pompeii was buried by the eruption of Mount Vesuvius in 79 AD.' },
+      { id:'u93', difficulty:'Hard', question:'Which scientist proposed the three laws of planetary motion?', options:['Nicolaus Copernicus','Johannes Kepler','Galileo Galilei','Isaac Newton'], answer:1, explanation:'Johannes Kepler proposed the three laws of planetary motion.' },
+      { id:'u94', difficulty:'Hard', question:'What is the chemical name for common table salt?', options:['Sodium bicarbonate','Sodium chloride','Potassium chloride','Calcium carbonate'], answer:1, explanation:'Table salt is sodium chloride (NaCl).' },
+      { id:'u95', difficulty:'Hard', question:'Which mountain range separates Europe from Asia?', options:['Alps','Himalayas','Ural Mountains','Pyrenees'], answer:2, explanation:'The Ural Mountains separate Europe from Asia.' },
+      { id:'u96', difficulty:'Hard', question:'Which is the largest species of shark?', options:['Great white shark','Whale shark','Tiger shark','Basking shark'], answer:1, explanation:'The whale shark is the largest fish in the world.' },
+      { id:'u97', difficulty:'Hard', question:'In which year did the French Revolution begin?', options:['1776','1789','1799','1804'], answer:1, explanation:'The French Revolution began in 1789.' },
+      { id:'u98', difficulty:'Hard', question:'What is the name of the highest mountain range in the world?', options:['Andes','Rockies','Alps','Himalayas'], answer:3, explanation:'The Himalayas include Mount Everest, the highest mountain in the world.' },
+      { id:'u99', difficulty:'Hard', question:'Which is the largest island in the world?', options:['Borneo','Madagascar','Greenland','New Guinea'], answer:2, explanation:'Greenland is the largest island in the world (Australia is considered a continent).' },
+      { id:'u100', difficulty:'Hard', question:'Who wrote the play Romeo and Juliet?', options:['Charles Dickens','William Shakespeare','Jane Austen','Mark Twain'], answer:1, explanation:'William Shakespeare wrote Romeo and Juliet.' }
     ],
 
     kenyan: [
-      // EASY
+      // ═══════════════════════════════════════════════════════════
+      // EASY (30)
+      // ═══════════════════════════════════════════════════════════
       { id:'k1', difficulty:'Easy', question:'What is the capital city of Kenya?', options:['Mombasa','Nairobi','Kisumu','Nakuru'], answer:1, explanation:'Nairobi is the capital city of Kenya.' },
       { id:'k2', difficulty:'Easy', question:'How many counties does Kenya have?', options:['45','46','47','48'], answer:2, explanation:'Kenya has 47 counties.' },
       { id:'k3', difficulty:'Easy', question:'Which is the highest mountain in Kenya?', options:['Mount Elgon','Mount Kenya','Aberdare Range','Longonot'], answer:1, explanation:'Mount Kenya is the highest mountain in the country.' },
@@ -171,8 +226,24 @@
       { id:'k13', difficulty:'Easy', question:'What is the name of the famous annual cultural festival in Lamu?', options:['Lake Turkana Festival','Lamu Cultural Festival','Mombasa Carnival','Maralal Camel Derby'], answer:1, explanation:'The Lamu Cultural Festival celebrates the island’s Swahili heritage.' },
       { id:'k14', difficulty:'Easy', question:'Which Kenyan city is located beside Lake Victoria?', options:['Nakuru','Kisumu','Nyeri','Thika'], answer:1, explanation:'Kisumu is a major city on the shores of Lake Victoria.' },
       { id:'k15', difficulty:'Easy', question:'Which animal is especially associated with the Maasai Mara?', options:['Polar bear','Wildebeest','Penguin','Panda'], answer:1, explanation:'The Maasai Mara is famous for its wildlife and wildebeest migration.' },
+      { id:'k51', difficulty:'Easy', question:'What is the official name of Kenya?', options:['Republic of Kenya','Kingdom of Kenya','State of Kenya','Union of Kenya'], answer:0, explanation:'Kenya is officially the Republic of Kenya.' },
+      { id:'k52', difficulty:'Easy', question:'Which ocean borders Kenya to the south-east?', options:['Atlantic Ocean','Indian Ocean','Pacific Ocean','Arctic Ocean'], answer:1, explanation:'Kenya is bordered by the Indian Ocean to the south-east.' },
+      { id:'k53', difficulty:'Easy', question:'What is the term for Kenya’s parliament?', options:['Congress','National Assembly','Parliament of Kenya','House of Commons'], answer:2, explanation:'Kenya’s legislature is the Parliament of Kenya.' },
+      { id:'k54', difficulty:'Easy', question:'Which Kenyan city is called the "Green City in the Sun"?', options:['Mombasa','Kisumu','Nairobi','Nakuru'], answer:2, explanation:'Nairobi is nicknamed the "Green City in the Sun".' },
+      { id:'k55', difficulty:'Easy', question:'How many colours are on the Kenyan flag?', options:['Two','Three','Four','Five'], answer:2, explanation:'The Kenyan flag has four colours: black, red, green, and white.' },
+      { id:'k56', difficulty:'Easy', question:'What is Kenya’s time zone?', options:['UTC+1','UTC+2','UTC+3','UTC+4'], answer:2, explanation:'Kenya uses East Africa Time (UTC+3).' },
+      { id:'k57', difficulty:'Easy', question:'What is the name of the largest city in Kenya by population?', options:['Mombasa','Nakuru','Nairobi','Kisumu'], answer:2, explanation:'Nairobi is the largest city in Kenya by population.' },
+      { id:'k58', difficulty:'Easy', question:'Which Kenyan athlete is famous for the 800-metre world record?', options:['Eliud Kipchoge','David Rudisha','Conseslus Kipruto','Timothy Cheruiyot'], answer:1, explanation:'David Rudisha set the men’s 800-metre world record at the 2012 Olympics.' },
+      { id:'k59', difficulty:'Easy', question:'What is the name of the Kenyan national airline?', options:['Kenya Airways','Air Kenya','Kenya Airlines','East African Airways'], answer:0, explanation:'Kenya Airways is the national carrier.' },
+      { id:'k60', difficulty:'Easy', question:'What is Kenya’s main export crop?', options:['Coffee','Tea','Cotton','Sisal'], answer:1, explanation:'Tea is Kenya’s leading export crop.' },
+      { id:'k61', difficulty:'Easy', question:'How many players are on a rugby sevens team on the pitch?', options:['Five','Six','Seven','Eight'], answer:2, explanation:'Rugby sevens has seven players per team on the pitch.' },
+      { id:'k62', difficulty:'Easy', question:'What is the name of the highest mountain in Kenya?', options:['Mount Elgon','Mount Kenya','Mount Longonot','Mount Kilimanjaro'], answer:1, explanation:'Mount Kenya is the highest mountain in Kenya and the second-highest in Africa.' },
+      { id:'k63', difficulty:'Easy', question:'Which Kenyan city is known as the "home of champions"?', options:['Thika','Eldoret','Malindi','Garissa'], answer:1, explanation:'Eldoret is widely known as the "home of champions" for its running heritage.' },
+      { id:'k64', difficulty:'Easy', question:'What is the name of Kenya’s largest lake?', options:['Lake Victoria','Lake Turkana','Lake Naivasha','Lake Baringo'], answer:0, explanation:'Lake Victoria is Kenya’s largest lake.' },
 
-      // MEDIUM
+      // ═══════════════════════════════════════════════════════════
+      // MEDIUM (40)
+      // ═══════════════════════════════════════════════════════════
       { id:'k16', difficulty:'Medium', question:'In which year did Kenya gain independence?', options:['1957','1960','1963','1964'], answer:2, explanation:'Kenya gained independence on 12 December 1963.' },
       { id:'k17', difficulty:'Medium', question:'Who was Kenya’s first President?', options:['Daniel arap Moi','Jomo Kenyatta','Mwai Kibaki','Oginga Odinga'], answer:1, explanation:'Jomo Kenyatta became Kenya’s first President at independence.' },
       { id:'k18', difficulty:'Medium', question:'Which Kenyan community is particularly associated with the Isukuti dance?', options:['Luhya','Maasai','Kamba','Kalenjin'], answer:0, explanation:'Isukuti is a traditional dance of Luhya communities in western Kenya.' },
@@ -193,8 +264,33 @@
       { id:'k33', difficulty:'Medium', question:'Which traditional Kenyan food is made from fermented milk?', options:['Mursik','Ugali','Mukimo','Githeri'], answer:0, explanation:'Mursik is a traditional fermented milk associated especially with the Kalenjin.' },
       { id:'k34', difficulty:'Medium', question:'Which Kenyan national park is located close to the capital city?', options:['Nairobi National Park','Tsavo East','Sibiloi','Mount Elgon'], answer:0, explanation:'Nairobi National Park borders the city of Nairobi.' },
       { id:'k35', difficulty:'Medium', question:'Which Kenyan town is famous for the annual Maralal International Camel Derby?', options:['Maralal','Nanyuki','Voi','Kitale'], answer:0, explanation:'The event is held in Maralal in Samburu County.' },
+      { id:'k65', difficulty:'Medium', question:'Which Kenyan city is known for its tea plantations?', options:['Kericho','Lodwar','Garissa','Narok'], answer:0, explanation:'Kericho is Kenya’s centre of tea production.' },
+      { id:'k66', difficulty:'Medium', question:'Which river is the longest in Kenya?', options:['Athi River','Tana River','Ewaso Ng’iro','Nzoia River'], answer:1, explanation:'The Tana River is Kenya’s longest river.' },
+      { id:'k67', difficulty:'Medium', question:'What is the name of the Kenyan national rugby sevens team?', options:['Shujaa','Harambee Stars','Harambee Starlets','Shujaa wa Kenya'], answer:0, explanation:'The Kenya national rugby sevens team is nicknamed Shujaa.' },
+      { id:'k68', difficulty:'Medium', question:'Which Kenyan city is the country’s second-largest by population?', options:['Kisumu','Mombasa','Nakuru','Eldoret'], answer:1, explanation:'Mombasa is Kenya’s second-largest city by population.' },
+      { id:'k69', difficulty:'Medium', question:'What does the name "Harambee" mean in Kiswahili?', options:['Unity','All pull together','Strength','Freedom'], answer:1, explanation:'"Harambee" means "all pull together" — a Kenyan tradition of community effort.' },
+      { id:'k70', difficulty:'Medium', question:'Which Kenyan national park is famous for its elephants with Mount Kilimanjaro in the background?', options:['Tsavo West','Amboseli','Aberdare','Meru'], answer:1, explanation:'Amboseli National Park is famous for its elephants and views of Kilimanjaro.' },
+      { id:'k71', difficulty:'Medium', question:'Which Kenya county borders Uganda to the west?', options:['Narok','Busia','Kajiado','Garissa'], answer:1, explanation:'Busia County lies on the Kenya–Uganda border.' },
+      { id:'k72', difficulty:'Medium', question:'Which is the largest river flowing into Lake Victoria in Kenya?', options:['Tana River','Nzoia River','Yala River','Sondu Miriu'], answer:1, explanation:'The Nzoia is the largest Kenyan river flowing into Lake Victoria.' },
+      { id:'k73', difficulty:'Medium', question:'Which Kenyan athlete is famous for the marathon world record?', options:['Eliud Kipchoge','Paul Tergat','Wilson Kipsang','Daniel Wanjiru'], answer:0, explanation:'Eliud Kipchoge holds the official marathon world record.' },
+      { id:'k74', difficulty:'Medium', question:'Which Kenyan community is associated with the Maasai jumping dance?', options:['Maasai','Kikuyu','Luo','Somali'], answer:0, explanation:'The Maasai are known for their adumu jumping dance.' },
+      { id:'k75', difficulty:'Medium', question:'What is the name of the famous Kenyan athlete who won the 2012 Olympic 800m gold?', options:['David Rudisha','Eliud Kipchoge','Jairus Birech','Conseslus Kipruto'], answer:0, explanation:'David Rudisha won gold in the 800m at the 2012 London Olympics.' },
+      { id:'k76', difficulty:'Medium', question:'What is the name of Kenya’s national flower?', options:['Protea','Tropical Hibiscus','Acacia','Rose'], answer:1, explanation:'Kenya’s national flower is often listed as the tropical hibiscus.' },
+      { id:'k77', difficulty:'Medium', question:'Which Kenyan town is famous for the annual cultural festival that attracts many tourists?', options:['Lamu','Kitale','Narok','Embu'], answer:0, explanation:'The Lamu Cultural Festival is one of Kenya’s biggest cultural festivals.' },
+      { id:'k78', difficulty:'Medium', question:'Which Kenyan national park is known for its big cats, especially lions?', options:['Nairobi National Park','Tsavo East','Maasai Mara','Amboseli'], answer:2, explanation:'The Maasai Mara is especially famous for its big cat populations.' },
+      { id:'k79', difficulty:'Medium', question:'What is the official language of Kenya’s parliament?', options:['Kikuyu','English','Kiswahili','Luo'], answer:1, explanation:'English is the main language used in Kenya’s Parliament.' },
+      { id:'k80', difficulty:'Medium', question:'Which Kenyan river flows through Nairobi’s city centre?', options:['Nairobi River','Athi River','Tana River','Ngong River'], answer:0, explanation:'The Nairobi River flows through the city of Nairobi.' },
+      { id:'k81', difficulty:'Medium', question:'Which is Kenya’s largest city by land area?', options:['Nairobi','Mombasa','Kisumu','Nakuru'], answer:0, explanation:'Nairobi is Kenya’s largest city by land area (as a city-county).' },
+      { id:'k82', difficulty:'Medium', question:'Which Kenyan community is famous for the Kakamega Forest?', options:['Isukha','Kikuyu','Turkana','Samburu'], answer:0, explanation:'The Isukha community is associated with the Kakamega Forest area.' },
+      { id:'k83', difficulty:'Medium', question:'What is the name of Kenya’s largest sports stadium?', options:['Kasarani Stadium','Nyayo National Stadium','Afraha Stadium','Moi Stadium'], answer:0, explanation:'Kasarani Stadium (Moi International Sports Centre) is Kenya’s largest stadium.' },
+      { id:'k84', difficulty:'Medium', question:'Which is the highest mountain range in Kenya?', options:['Aberdare Range','Taita Hills','Chyulu Hills','Ngong Hills'], answer:0, explanation:'The Aberdare Range is the highest mountain range in Kenya.' },
+      { id:'k85', difficulty:'Medium', question:'Which Kenyan city is known as the "City in the Sun"?', options:['Mombasa','Nairobi','Kisumu','Nakuru'], answer:1, explanation:'Nairobi is known as the "Green City in the Sun".' },
+      { id:'k86', difficulty:'Medium', question:'Which county is Kenya’s largest by land area?', options:['Turkana','Marsabit','Wajir','Garissa'], answer:0, explanation:'Turkana County is Kenya’s largest county by land area.' },
+      { id:'k87', difficulty:'Medium', question:'Which is the deepest lake in Kenya?', options:['Lake Turkana','Lake Naivasha','Lake Baringo','Lake Victoria'], answer:0, explanation:'Lake Turkana is Kenya’s deepest lake.' },
 
-      // HARD
+      // ═══════════════════════════════════════════════════════════
+      // HARD (30)
+      // ═══════════════════════════════════════════════════════════
       { id:'k36', difficulty:'Hard', question:'Which was Kenya’s first national park?', options:['Tsavo National Park','Nairobi National Park','Amboseli National Park','Mount Kenya National Park'], answer:1, explanation:'Nairobi National Park was established in 1946.' },
       { id:'k37', difficulty:'Hard', question:'Which Kenyan was the first African woman to receive the Nobel Peace Prize?', options:['Martha Karua','Wangari Maathai','Phoebe Asiyo','Charity Ngilu'], answer:1, explanation:'Wangari Maathai became the first African woman Nobel Peace Prize laureate.' },
       { id:'k38', difficulty:'Hard', question:'In which year was Kenya’s current Constitution promulgated?', options:['2002','2007','2010','2013'], answer:2, explanation:'The Constitution of Kenya was promulgated on 27 August 2010.' },
@@ -209,7 +305,20 @@
       { id:'k47', difficulty:'Hard', question:'Which Kenyan woman became famous for resisting colonial authorities in the early 20th century?', options:['Mekatilili wa Menza','Wangari Maathai','Muthoni Nyanjiru','Grace Ogot'], answer:0, explanation:'Mekatilili wa Menza led resistance among the Giriama people.' },
       { id:'k48', difficulty:'Hard', question:'Which Kenyan mountain range is associated with the Aberdare National Park?', options:['Taita Hills','Aberdare Range','Chyulu Hills','Ngong Hills'], answer:1, explanation:'Aberdare National Park protects a section of the Aberdare Range.' },
       { id:'k49', difficulty:'Hard', question:'Which Kenyan leader was known as the Burning Spear?', options:['Jomo Kenyatta','Daniel arap Moi','Tom Mboya','Mwai Kibaki'], answer:0, explanation:'Jomo Kenyatta was popularly associated with the title Burning Spear.' },
-      { id:'k50', difficulty:'Hard', question:'Which Kenyan coastal forest is famous for its biodiversity and nearby sacred Kaya forests?', options:['Arabuko-Sokoke Forest','Karura Forest','Mau Forest','Kakamega Forest'], answer:0, explanation:'Arabuko-Sokoke is a major coastal forest with remarkable biodiversity.' }
+      { id:'k50', difficulty:'Hard', question:'Which Kenyan coastal forest is famous for its biodiversity and nearby sacred Kaya forests?', options:['Arabuko-Sokoke Forest','Karura Forest','Mau Forest','Kakamega Forest'], answer:0, explanation:'Arabuko-Sokoke is a major coastal forest with remarkable biodiversity.' },
+      { id:'k88', difficulty:'Hard', question:'Which is the highest mountain in Kenya after Mount Kenya?', options:['Mount Elgon','Mount Longonot','Aberdare Range','Mount Satima'], answer:0, explanation:'Mount Elgon is the second-highest mountain in Kenya.' },
+      { id:'k89', difficulty:'Hard', question:'What is the name of the highest peak on Mount Kenya?', options:['Batian','Nelion','Point Lenana','Mawenzi'], answer:0, explanation:'Batian is the highest peak on Mount Kenya at 5,199 metres.' },
+      { id:'k90', difficulty:'Hard', question:'Which county borders Kenya to the north with Ethiopia?', options:['Marsabit','Turkana','Mandera','Wajir'], answer:0, explanation:'Marsabit County shares a border with Ethiopia.' },
+      { id:'k91', difficulty:'Hard', question:'Which Kenyan lake is Africa’s largest freshwater lake by surface area?', options:['Lake Turkana','Lake Victoria','Lake Naivasha','Lake Baringo'], answer:1, explanation:'Lake Victoria is Africa’s largest freshwater lake by surface area.' },
+      { id:'k92', difficulty:'Hard', question:'What was the name of the colonial-era legislative council in Kenya?', options:['Legislative Council','Kenya Assembly','East Africa Council','Colonial Parliament'], answer:0, explanation:'The Legislative Council (LegCo) was the colonial legislature in Kenya.' },
+      { id:'k93', difficulty:'Hard', question:'Which Kenyan town is famous for the annual Maralal International Camel Derby?', options:['Maralal','Nanyuki','Voi','Kitale'], answer:0, explanation:'The event is held in Maralal in Samburu County.' },
+      { id:'k94', difficulty:'Hard', question:'Which Kenyan forest is famous for being one of the largest indigenous forests in East Africa?', options:['Mau Forest','Karura Forest','Arabuko-Sokoke Forest','Kakamega Forest'], answer:0, explanation:'The Mau Forest Complex is the largest indigenous montane forest in East Africa.' },
+      { id:'k95', difficulty:'Hard', question:'Which Kenyan county is home to the Ol Pejeta Conservancy?', options:['Laikipia','Nakuru','Narok','Kajiado'], answer:0, explanation:'Ol Pejeta Conservancy is located in Laikipia County.' },
+      { id:'k96', difficulty:'Hard', question:'Which Kenyan town is famous for the production of sisal?', options:['Voi','Malindi','Kitale','Nyeri'], answer:0, explanation:'Voi is known for its sisal plantations in Taita-Taveta County.' },
+      { id:'k97', difficulty:'Hard', question:'Which Kenyan river is the second-longest in the country?', options:['Athi River','Ewaso Ng’iro','Tana River','Nzoia River'], answer:1, explanation:'The Ewaso Ng’iro is Kenya’s second-longest river.' },
+      { id:'k98', difficulty:'Hard', question:'Which Kenyan lake is known for its high salinity?', options:['Lake Baringo','Lake Magadi','Lake Naivasha','Lake Victoria'], answer:1, explanation:'Lake Magadi is a saline lake famous for its soda ash production.' },
+      { id:'k99', difficulty:'Hard', question:'Which Kenyan county is home to the Kakamega Forest?', options:['Kakamega','Nyeri','Kisumu','Migori'], answer:0, explanation:'Kakamega Forest is located in Kakamega County, western Kenya.' },
+      { id:'k100', difficulty:'Hard', question:'Which historical site in Kenya is known for the Gedi Ruins?', options:['Watamu','Malindi','Lamu','Mombasa'], answer:0, explanation:'The Gedi Ruins are located near Watamu, on the Kenyan coast.' }
     ]
   };
 
@@ -219,7 +328,7 @@
   let score = 0;
   let selectedAnswer = null;
   let answered = false;
-  let screen = 'categories';
+  let screen = 'mode-choice';
   let roundNumber = 0;
   let secondsLeft = QUESTION_TIME;
   let usedQuestions = { universal: [], kenyan: [] };
@@ -247,6 +356,10 @@
   let mpTimerId = null;
   let mpAdvanceStarted = false;
   let mpDeadline = null;
+
+  // Pending category for the multiplayer flow when a user has already picked
+  // "Universal · Multiplayer" or "Kenyan · Multiplayer" from the group-categories grid.
+  let pendingMultiplayerCategory = null;
 
   $: mpMyAnswer = mpAnswers.find(a => a.player_id === mpPlayer?.id && a.question_index === mpQuestionIndex);
   $: mpAnsweredCount = mpAnswers.filter(a => a.question_index === mpQuestionIndex).length;
@@ -388,6 +501,44 @@
     startRound();
   }
 
+  function chooseMultiplayerCategory(value) {
+    pendingMultiplayerCategory = value;
+    mpError = '';
+    screen = 'mp-menu';
+  }
+
+  function openMultiplayerMenu() {
+    pendingMultiplayerCategory = null;
+    mpError = '';
+    screen = 'mp-menu';
+  }
+
+  function startCreatingRoom() {
+    mpError = '';
+    if (pendingMultiplayerCategory) {
+      createMultiplayerRoom(pendingMultiplayerCategory);
+    } else {
+      screen = 'mp-create';
+    }
+  }
+
+  function goToModeChoice() {
+    stopTimers();
+    pendingMultiplayerCategory = null;
+    mpError = '';
+    screen = 'mode-choice';
+  }
+
+  function goToSoloCategories() {
+    mpError = '';
+    screen = 'solo-categories';
+  }
+
+  function goToGroupCategories() {
+    mpError = '';
+    screen = 'group-categories';
+  }
+
   function timeUp() {
     if (answered || screen !== 'playing') return;
 
@@ -434,7 +585,7 @@
 
   function backToCategories() {
     stopTimers();
-    screen = 'categories';
+    screen = 'mode-choice';
   }
 
   function getResultMessage() {
@@ -583,6 +734,7 @@
       if (roomError) throw roomError;
       mpRoom = room; mpPlayer = { id: data.player_id, nickname: data.nickname };
       mpToken = data.player_token; mpIsHost = false;
+      pendingMultiplayerCategory = null;
       await connectToMultiplayerRoom();
     } catch (error) { setMultiplayerError(error); }
     finally { mpLoading = false; }
@@ -628,7 +780,8 @@
     mpRoom = null; mpPlayer = null; mpToken = null; mpIsHost = false;
     mpPlayers = []; mpAnswers = []; mpQuestion = null; mpSelectedAnswer = null;
     mpFeedback = null; mpQuestionIndex = -1; mpDeadline = null; mpError = '';
-    screen = 'categories';
+    pendingMultiplayerCategory = null;
+    screen = 'mode-choice';
   }
 </script>
 
@@ -661,8 +814,6 @@
       </section>
 
     {:else}
-      <!-- Everything below is the original Trivia UI, untouched. -->
-
       {#if demoMode}
         <div class="demo-banner">
           <strong>DEMO</strong> — this is what your guests see.
@@ -670,27 +821,60 @@
         </div>
       {/if}
 
-      {#if screen === 'categories'}
+      <!-- ═══════════════════════════════════════════════════════ -->
+      <!-- SCREEN 1 — HOW ARE YOU PLAYING?                         -->
+      <!-- ═══════════════════════════════════════════════════════ -->
+      {#if screen === 'mode-choice'}
         <section class="intro-screen">
           <div class="eyebrow"><span></span> CHEZA SOCIAL PRESENTS</div>
 
           <h1>Let's test<br /><em>what you know.</em></h1>
 
           <p class="intro-copy">
-            Ten questions. Ten seconds each. Three difficulty levels.
-            Pick your category and see how much you know.
+            Ten questions. Ten seconds each. How are you playing today?
           </p>
 
           <div class="round-info">
             <div><strong>10</strong><span>Questions</span></div>
             <div><strong>10</strong><span>Seconds each</span></div>
-            <div><strong>50</strong><span>Questions per category</span></div>
+            <div><strong>100</strong><span>Questions per category</span></div>
           </div>
 
-          <div class="category-heading">
-            <span>01 / CHOOSE YOUR CATEGORY</span>
-            <p>Where shall we start?</p>
+          <div class="mode-grid">
+            <button class="mode-card mode-solo" onclick={goToSoloCategories}>
+              <span class="mode-icon">🎯</span>
+              <span class="mode-kicker">ON YOUR OWN</span>
+              <strong class="mode-title">Play solo</strong>
+              <span class="mode-desc">Play by yourself — 10 questions, no room, no setup.</span>
+              <span class="mode-cta">Play solo <span>↗</span></span>
+            </button>
+
+            <button class="mode-card mode-group" onclick={goToGroupCategories}>
+              <span class="mode-icon">👥</span>
+              <span class="mode-kicker">2–20 PLAYERS</span>
+              <strong class="mode-title">Play as a group</strong>
+              <span class="mode-desc">One person hosts a room, everyone else joins with a 6-digit code. Same questions, live scores.</span>
+              <span class="mode-cta">Play as a group <span>↗</span></span>
+            </button>
           </div>
+
+          <p class="fresh-note">Fresh questions every round. You have ten seconds to answer each one.</p>
+        </section>
+
+      <!-- ═══════════════════════════════════════════════════════ -->
+      <!-- SCREEN 2a — SOLO: PICK A CATEGORY                       -->
+      <!-- ═══════════════════════════════════════════════════════ -->
+      {:else if screen === 'solo-categories'}
+        <section class="intro-screen">
+          <button class="text-button back-to-mode" onclick={goToModeChoice}>← Back to mode choice</button>
+
+          <div class="eyebrow"><span></span> PLAY SOLO</div>
+
+          <h1>Pick your<br /><em>category.</em></h1>
+
+          <p class="intro-copy">
+            One player, ten questions, ten seconds each. Universal or Kenyan — your call.
+          </p>
 
           <div class="category-grid">
             <button class="category-card universal-card" onclick={() => chooseCategory('universal')}>
@@ -698,27 +882,64 @@
               <span class="category-icon">🌍</span>
               <span class="category-title">Universal Trivia</span>
               <span class="category-description">From pop culture to science, history and everything in between.</span>
-              <span class="category-bottom">PLAY THIS CATEGORY <span>↗</span></span>
+              <span class="category-bottom">PLAY SOLO <span>↗</span></span>
             </button>
 
             <button class="category-card kenya-card" onclick={() => chooseCategory('kenyan')}>
               <span class="category-number">02</span>
               <span class="category-icon">🇰🇪</span>
               <span class="category-title">Kenyan Trivia</span>
-              <span class="category-description">How well do you know Kenya? Let's find out.</span>
-              <span class="category-bottom">CHEZA SASA <span>↗</span></span>
+              <span class="category-description">Geography, history and how well you really know Kenya.</span>
+              <span class="category-bottom">PLAY SOLO <span>↗</span></span>
+            </button>
+          </div>
+        </section>
+
+      <!-- ═══════════════════════════════════════════════════════ -->
+      <!-- SCREEN 2b — GROUP: PICK A CATEGORY + HOW-TO             -->
+      <!-- ═══════════════════════════════════════════════════════ -->
+      {:else if screen === 'group-categories'}
+        <section class="intro-screen">
+          <button class="text-button back-to-mode" onclick={goToModeChoice}>← Back to mode choice</button>
+
+          <div class="eyebrow"><span></span> PLAY AS A GROUP</div>
+
+          <h1>Pick your<br /><em>category.</em></h1>
+
+          <p class="intro-copy">
+            Up to 20 players in one room. One person hosts, everyone else joins with the code.
+          </p>
+
+          <div class="category-grid">
+            <button class="category-card universal-card multiplayer" onclick={() => chooseMultiplayerCategory('universal')}>
+              <span class="category-number">01</span>
+              <span class="multiplayer-badge">PLAY WITH FRIENDS</span>
+              <span class="category-icon">🌍</span>
+              <span class="category-title">Universal Trivia</span>
+              <span class="category-description">From pop culture to science, history and everything in between.</span>
+              <span class="category-bottom">HOST OR JOIN A ROOM <span>↗</span></span>
+            </button>
+
+            <button class="category-card kenya-card multiplayer" onclick={() => chooseMultiplayerCategory('kenyan')}>
+              <span class="category-number">02</span>
+              <span class="multiplayer-badge">PLAY WITH FRIENDS</span>
+              <span class="category-icon">🇰🇪</span>
+              <span class="category-title">Kenyan Trivia</span>
+              <span class="category-description">Geography, history and how well you really know Kenya.</span>
+              <span class="category-bottom">HOST OR JOIN A ROOM <span>↗</span></span>
             </button>
           </div>
 
-          <div class="multiplayer-entry">
-            <div class="category-heading">
-              <span>03 / PLAY TOGETHER</span>
-              <p>Make it a group game.</p>
-            </div>
-            <button class="primary-button" onclick={() => { mpError = ''; screen = 'mp-menu'; }}>PLAY MULTIPLAYER <span>↗</span></button>
+          <div class="mp-howto">
+            <div class="mp-howto-title">HOW MULTIPLAYER WORKS</div>
+            <ol class="mp-howto-steps">
+              <li><strong>One person hosts.</strong> Tap a category above, enter a nickname, and create a room. You'll get a <strong>6-digit code</strong>.</li>
+              <li><strong>Everyone else joins.</strong> Friends tap the same category on their own phone, enter their nickname, and type the 6-digit code under "Join a room".</li>
+              <li><strong>The host starts.</strong> When at least 2 players have joined, the host taps <strong>Start game</strong>.</li>
+              <li><strong>Everyone plays together.</strong> All players see the same 10 questions and have 15 seconds per question. A live scoreboard updates as people answer.</li>
+            </ol>
+            <p class="mp-howto-note">You need at least 2 players to start. Maximum 20 players per room.</p>
           </div>
-
-          <p class="fresh-note">Fresh questions every round. You have ten seconds to answer each one.</p>
         </section>
 
       {:else if screen === 'playing' && currentQuestion}
@@ -825,18 +1046,39 @@
 
       {:else if screen === 'mp-menu'}
         <section class="mp-panel">
-          <button class="text-button" onclick={() => { mpError = ''; screen = 'categories'; }}>← Back to Trivia</button>
+          <button class="text-button" onclick={() => { mpError = ''; screen = 'group-categories'; }}>← Back to group trivia</button>
           <div class="eyebrow"><span></span> CHEZA SOCIAL MULTIPLAYER</div>
           <h1>Better <em>together.</em></h1>
-          <p class="intro-copy">Create a room for your group or join a game already in progress. Up to 10 players can join.</p>
+          <p class="intro-copy">
+            {#if pendingMultiplayerCategory}
+              {pendingMultiplayerCategory === 'kenyan' ? 'Kenyan' : 'Universal'} Trivia — play with up to 20 people.
+              Enter a nickname, then create a room or join one.
+            {:else}
+              Create a room for your group or join a game already in progress. Up to 20 players can join.
+            {/if}
+          </p>
+
+          <div class="mp-reminder">
+            <strong>Quick reminder:</strong> one person creates the room and shares the 6-digit code. Everyone else joins with that code on their own phone.
+            The host starts the game once at least 2 players have joined. Everyone plays the same 10 questions, 15 seconds each.
+          </div>
+
           <label class="mp-label" for="mp-nickname">YOUR NICKNAME</label>
           <input id="mp-nickname" class="mp-input" maxlength="20" bind:value={mpNickname} placeholder="Enter a nickname" autocomplete="nickname" />
           <div class="mp-actions-grid">
             <div class="mp-action-card">
               <span class="mp-card-number">01 / HOST</span>
               <h2>Create a room</h2>
-              <p>Choose a category and invite everyone with your six-digit code.</p>
-              <button class="primary-button" disabled={mpLoading || !mpNickname.trim()} onclick={() => { mpError = ''; screen = 'mp-create'; }}>CREATE ROOM <span>↗</span></button>
+              <p>
+                {#if pendingMultiplayerCategory}
+                  {pendingMultiplayerCategory === 'kenyan' ? 'Kenyan' : 'Universal'} Trivia — invite everyone with your six-digit code.
+                {:else}
+                  Choose a category and invite everyone with your six-digit code.
+                {/if}
+              </p>
+              <button class="primary-button" disabled={mpLoading || !mpNickname.trim()} onclick={startCreatingRoom}>
+                {mpLoading ? 'CREATING…' : 'CREATE ROOM'} <span>↗</span>
+              </button>
             </div>
             <div class="mp-action-card">
               <span class="mp-card-number">02 / JOIN</span>
@@ -874,7 +1116,14 @@
           <div class="mp-room-code">{mpRoom?.room_code}</div>
           <button class="secondary-button mp-copy-button" onclick={() => navigator.clipboard?.writeText(mpRoom?.room_code || '')}>COPY ROOM CODE</button>
           <h1>Who's <em>playing?</em></h1>
-          <p class="intro-copy">{mpPlayers.length} of 10 players joined. {mpIsHost ? 'Start when everyone is ready.' : 'Waiting for the host to start the game.'}</p>
+          <p class="intro-copy">{mpPlayers.length} of 20 players joined. {mpIsHost ? 'Start when everyone is ready.' : 'Waiting for the host to start the game.'}</p>
+          <div class="mp-lobby-hint">
+            {#if mpIsHost}
+              Share the code above. Everyone should join with it on their own phone. Once <strong>at least 2 players</strong> have joined, tap <strong>Start game</strong>.
+            {:else}
+              You're in. The host will start the game once everyone's joined. Keep this screen open — the game will appear automatically.
+            {/if}
+          </div>
           <div class="mp-player-list">
             {#each mpPlayers as player, i (player.id)}
               <div class="mp-player-row"><span class="mp-player-number">{String(i + 1).padStart(2, '0')}</span><strong>{player.nickname}</strong>{#if player.is_host}<span class="mp-host-tag">HOST</span>{/if}</div>
@@ -882,7 +1131,7 @@
           </div>
           {#if mpIsHost}
             <button class="primary-button" disabled={mpLoading || mpPlayers.length < 2} onclick={startMultiplayerGame}>{mpLoading ? 'STARTING…' : mpPlayers.length < 2 ? 'WAITING FOR PLAYERS' : 'START GAME'} <span>↗</span></button>
-            <p class="fresh-note">You need at least 2 players. Maximum 10.</p>
+            <p class="fresh-note">You need at least 2 players. Maximum 20.</p>
           {:else}
             <p class="mp-waiting-note">You're in! The host will start the game shortly.</p>
           {/if}
@@ -940,7 +1189,7 @@
               PLAY ANOTHER ROUND <span>↗</span>
             </button>
             <button class="secondary-button" onclick={backToCategories}>
-              CHANGE CATEGORY
+              CHANGE MODE OR CATEGORY
             </button>
           </div>
 
@@ -1016,7 +1265,7 @@
 
   .round-info {
     display: flex;
-    margin: 36px 0 60px;
+    margin: 36px 0 48px;
     padding: 21px 0;
     border-top: 1px solid #dedbd2;
     border-bottom: 1px solid #dedbd2;
@@ -1049,6 +1298,99 @@
     color: #89877e;
     font-size: 11px;
   }
+
+  /* MODE CHOICE (new) */
+
+  .mode-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-top: 8px;
+  }
+
+  .mode-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    min-height: 260px;
+    padding: 28px 26px 24px;
+    border: 1px solid #e0ddd3;
+    border-radius: 4px;
+    background: #fffefa;
+    color: #252820;
+    cursor: pointer;
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+
+  .mode-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 30px #25282012;
+  }
+
+  .mode-solo {
+    background: #eaece3;
+  }
+
+  .mode-group {
+    background: #efe6dc;
+    border-color: #737b5a;
+    box-shadow: inset 0 0 0 1px #737b5a;
+  }
+
+  .mode-icon {
+    font-size: 34px;
+    margin-bottom: 14px;
+  }
+
+  .mode-kicker {
+    color: #8c8c7e;
+    font-size: 9px;
+    letter-spacing: 1.4px;
+    font-weight: 700;
+    margin-bottom: 12px;
+  }
+
+  .mode-title {
+    font-family: Georgia, serif;
+    font-size: 28px;
+    font-weight: 400;
+    margin-bottom: 10px;
+    line-height: 1.1;
+  }
+
+  .mode-desc {
+    color: #77776f;
+    font-size: 13px;
+    line-height: 1.65;
+    margin-bottom: 22px;
+    flex: 1;
+  }
+
+  .mode-cta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    padding-top: 16px;
+    border-top: 1px solid #dedbd2;
+    color: #6d7455;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+
+  .mode-cta span {
+    font-size: 17px;
+  }
+
+  /* BACK LINK ON CATEGORY SCREENS */
+  .back-to-mode {
+    margin-bottom: 24px;
+    display: inline-block;
+  }
+
+  /* CATEGORY SCREENS */
 
   .category-heading {
     margin-bottom: 20px;
@@ -1091,6 +1433,11 @@
     box-shadow: 0 12px 30px #25282012;
   }
 
+  .category-card.multiplayer {
+    border-color: #737b5a;
+    box-shadow: inset 0 0 0 1px #737b5a;
+  }
+
   .universal-card {
     background: #eaece3;
   }
@@ -1103,6 +1450,19 @@
     color: #8c8c7e;
     font-size: 10px;
     letter-spacing: 1px;
+  }
+
+  .multiplayer-badge {
+    display: inline-block;
+    align-self: flex-start;
+    margin-top: 10px;
+    padding: 4px 9px;
+    background: #737b5a;
+    color: white;
+    font-size: 8px;
+    letter-spacing: 1.4px;
+    font-weight: 800;
+    border-radius: 3px;
   }
 
   .category-icon {
@@ -1144,6 +1504,72 @@
     color: #939087;
     font-size: 11px;
     text-align: center;
+  }
+
+  /* MULTIPLAYER HOW-TO (group-categories screen) */
+
+  .mp-howto {
+    margin-top: 32px;
+    padding: 22px 24px;
+    background: #fbfaf7;
+    border: 1px solid #dedbd2;
+    border-radius: 4px;
+  }
+
+  .mp-howto-title {
+    color: #737b5a;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.6px;
+    margin-bottom: 14px;
+  }
+
+  .mp-howto-steps {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 12px;
+    counter-reset: mp-step;
+  }
+
+  .mp-howto-steps li {
+    position: relative;
+    padding-left: 34px;
+    color: #55564e;
+    font-size: 13px;
+    line-height: 1.6;
+    counter-increment: mp-step;
+  }
+
+  .mp-howto-steps li::before {
+    content: counter(mp-step);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    background: #737b5a;
+    color: white;
+    border-radius: 50%;
+    font-size: 10px;
+    font-weight: 800;
+  }
+
+  .mp-howto-steps li strong {
+    color: #252820;
+  }
+
+  .mp-howto-note {
+    margin: 14px 0 0;
+    padding-top: 14px;
+    border-top: 1px solid #e8e6dc;
+    color: #89877e;
+    font-size: 11.5px;
+    line-height: 1.6;
+    font-style: italic;
   }
 
   /* GAME SCREEN */
@@ -1569,6 +1995,20 @@
       padding: 35px 18px 65px;
     }
 
+    .mode-grid {
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    .mode-card {
+      min-height: 220px;
+      padding: 22px 20px 20px;
+    }
+
+    .mode-title {
+      font-size: 24px;
+    }
+
     .category-grid {
       grid-template-columns: 1fr;
     }
@@ -1578,7 +2018,7 @@
     }
 
     .round-info {
-      margin: 28px 0 45px;
+      margin: 28px 0 36px;
     }
 
     .round-info div {
@@ -1591,6 +2031,10 @@
 
     .round-info span {
       font-size: 10px;
+    }
+
+    .mp-howto {
+      padding: 18px 18px;
     }
 
     .quiz-top {
@@ -1653,6 +2097,38 @@
   .mp-rank { width: 27px; color: #858a6b; font-size: 12px; }
   .mp-winner { background: #eaece3; }
   .mp-final-row.mp-winner strong { color: #596144; }
+
+  .mp-reminder {
+    margin: 20px 0 0;
+    padding: 15px 18px;
+    background: #f1f1e9;
+    border-left: 3px solid #737b5a;
+    border-radius: 3px;
+    color: #55564e;
+    font-size: 12px;
+    line-height: 1.65;
+  }
+
+  .mp-reminder strong {
+    color: #252820;
+  }
+
+  .mp-lobby-hint {
+    max-width: 460px;
+    margin: 0 auto 22px;
+    padding: 13px 16px;
+    background: #f8efdb;
+    border: 1px solid #e0c6a0;
+    border-radius: 4px;
+    color: #80601d;
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: left;
+  }
+
+  .mp-lobby-hint strong {
+    color: #5f440f;
+  }
 
   /* SESSION GATE */
   .session-gate {
@@ -1761,14 +2237,14 @@
     margin-left: 6px;
   }
 
-  /* TABLET-ISH: tighten paddings and give the intro more room */
+  /* TABLET-ISH */
   @media (max-width: 900px) {
     .trivia-page {
       padding: 45px 20px 75px;
     }
 
     .round-info {
-      margin: 30px 0 45px;
+      margin: 30px 0 36px;
     }
 
     .category-card {
@@ -1799,7 +2275,7 @@
     }
 
     .round-info {
-      margin: 22px 0 35px;
+      margin: 22px 0 30px;
       padding: 16px 0;
     }
 
@@ -1845,6 +2321,16 @@
     .multiplayer-entry .primary-button,
     .mp-action-card .primary-button {
       padding: 16px 18px;
+    }
+
+    .mp-howto {
+      margin-top: 22px;
+      padding: 16px 15px;
+    }
+
+    .mp-howto-steps li {
+      font-size: 12px;
+      padding-left: 30px;
     }
 
     .quiz-top {
@@ -1975,7 +2461,7 @@
 
     h1 {
       font-size: 36px;
-      margin: 8px 0 6px;
+      margin: 8px 6px;
       letter-spacing: -1.5px;
     }
 
